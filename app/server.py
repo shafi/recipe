@@ -1,105 +1,249 @@
+import time
 import base64, hashlib, hmac, json, os, re, ssl, threading, urllib.request, uuid
-from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.parse import unquote
-from imports import mac,clip
+from imports import mac, clip
 
-ctx=ssl.create_default_context(cafile=os.getenv('CA','/secret/ca.crt'))
-url=os.getenv('ES','https://localhost:9200')+'/family-recipes/'
-auth='Basic '+base64.b64encode(('family:'+os.environ['PASSWORD']).encode()).decode()
-slots=threading.BoundedSemaphore(6)
+ctx = ssl.create_default_context(cafile=os.getenv("CA", "/secret/ca.crt"))
+url = os.getenv("ES", "https://localhost:9200") + "/family-recipes/"
+auth = (
+    "Basic " + base64.b64encode(("family:" + os.environ["PASSWORD"]).encode()).decode()
+)
+slots = threading.BoundedSemaphore(6)
 
-def es(path,data=None,method=None):
-    body=json.dumps(data,ensure_ascii=False).encode() if data is not None else None
-    req=urllib.request.Request(url+path,body,{'Authorization':'ApiKey '+os.environ['API_KEY'],'Content-Type':'application/json'},method=method)
-    return json.load(urllib.request.urlopen(req,timeout=45,context=ctx))
+
+def es(path, data=None, method=None):
+    body = json.dumps(data, ensure_ascii=False).encode() if data is not None else None
+    req = urllib.request.Request(
+        url + path,
+        body,
+        {
+            "Authorization": "ApiKey " + os.environ["API_KEY"],
+            "Content-Type": "application/json",
+        },
+        method=method,
+    )
+    return json.load(urllib.request.urlopen(req, timeout=45, context=ctx))
+
 
 def validate(r):
-    if r.get('kind') not in ('recipe','meal','grocery','pantry') or not str(r.get('title') or '').strip():raise ValueError()
-    if not isinstance(r.get('title'),str):raise ValueError()
-    if 'photo' in r:r['hasPhoto']=bool(r['photo'])
-    if len(json.dumps(r))>12000000:raise ValueError()
+    if (
+        r.get("kind") not in ("recipe", "meal", "grocery", "pantry")
+        or not str(r.get("title") or "").strip()
+    ):
+        raise ValueError()
+    if not isinstance(r.get("title"), str):
+        raise ValueError()
+    if "photo" in r:
+        r["hasPhoto"] = bool(r["photo"])
+    if len(json.dumps(r)) > 12000000:
+        raise ValueError()
     return r
 
+
 def restore(body):
-    items=json.loads(body) if body.lstrip().startswith(b'[') else (dict(r,kind='recipe') for r in mac(body))
-    added=skipped=0
+    items = (
+        json.loads(body)
+        if body.lstrip().startswith(b"[")
+        else (dict(r, kind="recipe") for r in mac(bytes(body)))
+    )
+    added = skipped = 0
     for item in items:
-        ident=item.pop('id',None) or hashlib.sha256(json.dumps(item,sort_keys=True).encode()).hexdigest()
+        ident = (
+            item.pop("id", None)
+            or hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()
+        )
         try:
-            if not isinstance(ident,str) or not re.fullmatch('[a-f0-9]{32,64}',ident): raise ValueError()
-            es('_create/'+ident,validate(item),'PUT')
-            added+=1
-            last,last_kind=ident,item["kind"]
+            if not isinstance(ident, str) or not re.fullmatch("[a-f0-9]{32,64}", ident):
+                raise ValueError()
+            es("_create/" + ident, validate(item), "PUT")
+            added += 1
+            last, last_kind = ident, item["kind"]
         except HTTPError as e:
-            if e.code!=409:raise
-            skipped+=1
-        except ValueError:skipped+=1
-    if not added+skipped:raise ValueError()
+            if e.code != 409:
+                raise
+            skipped += 1
+        except ValueError:
+            skipped += 1
+    if not added + skipped:
+        raise ValueError()
     if added:
         # Wait for a searchable refresh without granting index management privileges.
-        es('_update/'+last+'?refresh=true',{'doc':{'kind':last_kind},'detect_noop':False})
-    return dict(added=added,skipped=skipped)
+        es(
+            "_update/" + last + "?refresh=true",
+            {"doc": {"kind": last_kind}, "detect_noop": False},
+        )
+    return dict(added=added, skipped=skipped)
 
-def search(q,backup=False):
-    result=[]
-    query={'multi_match':{'query':q,'fields':['title^4','ingredients^2','tags^3','notes','steps'],'fuzziness':'AUTO','operator':'and'}} if q else {'match_all':{}}
+
+def search(q, backup=False):
+    result = []
+    query = (
+        {
+            "multi_match": {
+                "query": q,
+                "fields": ["title^4", "ingredients^2", "tags^3", "notes", "steps"],
+                "fuzziness": "AUTO",
+                "operator": "and",
+            }
+        }
+        if q
+        else {"match_all": {}}
+    )
     while True:
-        opts=dict(query=query,size=100 if backup else 500,_source=True if backup else {'excludes':['photo']},sort= ['_doc'])
-        if result:opts['from']=len(result)
-        hits=es('_search',opts)['hits']['hits']
-        result.extend(dict(h['_source'],id=h['_id']) for h in hits)
-        if len(hits)<opts['size'] or q:break
+        opts = dict(
+            query=query,
+            size=100 if backup else 500,
+            _source=True if backup else {"excludes": ["photo"]},
+            sort=["_doc"],
+        )
+        if result:
+            opts["from"] = len(result)
+        hits = es("_search", opts)["hits"]["hits"]
+        result.extend(dict(h["_source"], id=h["_id"]) for h in hits)
+        if len(hits) < opts["size"]:
+            break
     return result
 
+
+uploads = {}
+upload_lock = threading.Lock()
+
+
+def chunk(path, body):
+    _, _, target, token, position, last = path.split("/")
+    now = time.monotonic()
+    with upload_lock:
+        for key in list(uploads):
+            if now - uploads[key][0] > 120:
+                del uploads[key]
+        if position == "0" and len(uploads) < 3:
+            uploads[token] = (now, bytearray())
+        _, buf = uploads[token]
+        if (
+            len(buf) != int(position)
+            or len(body) > 32768
+            or len(buf) + len(body) > 96000000
+        ):
+            raise ValueError()
+        buf.extend(body)
+        if last == "1":
+            del uploads[token]
+            return "/" + target, buf
+        uploads[token] = (now, buf)
+        return None, None
+
+
 class App(BaseHTTPRequestHandler):
-    def log_message(self,*args):pass
-    def send(self,data,status=200,mime='application/json',challenge=False):
-        if not isinstance(data,bytes):data=json.dumps(data).encode()
+    timeout = 30
+
+    def log_message(self, *args):
+        pass
+
+    def send(self, data, status=200, mime="application/json", challenge=False):
+        if not isinstance(data, bytes):
+            data = json.dumps(data).encode()
         self.send_response(status)
-        if challenge:self.send_header('WWW-Authenticate','Basic realm="Family cookbook"')
-        self.send_header('Content-Type',mime)
-        self.send_header('Cache-Control','no-store')
-        self.send_header('Content-Length',str(len(data)))
-        self.send_header('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-        self.send_header('X-Content-Type-Options','nosniff')
+        if challenge:
+            self.send_header("WWW-Authenticate", 'Basic realm="Family cookbook"')
+        self.send_header("Content-Type", mime)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+        )
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(data)
-    def do_GET(self):
-        p=self.path
-        if p=='/health':return self.send(True)
-        if not hmac.compare_digest(self.headers.get('Authorization','').encode(),auth.encode()):return self.send(False,401,challenge=True)
-        if not slots.acquire(False):return self.send('Busy, try again',503)
-        try:
-            if self.command=='POST':
-                if self.headers.get('X-Recipe')!='1':return self.send(False,403)
-                size=int(self.headers['Content-Length'])
-                if size>96000000:return self.send('Split into files under 96 MB',413)
-                body=self.rfile.read(size)
-                if p=='/import':return self.send(restore(body))
-                data=json.loads(body)
-                if p=='/clip':return self.send(clip(data))
-                ident=data.pop('id',None) or uuid.uuid4().hex
-                if not re.fullmatch('[a-f0-9]{32,64}',ident):raise ValueError()
-                if p=='/delete':return self.send(es('_doc/'+ident+'?refresh=true',method='DELETE'))
-                if p=='/save':
-                    validate(data)
-                    es('_update/'+ident+'?refresh=true',dict(doc=data,doc_as_upsert=True))
-                    return self.send(ident)
-            elif p in ('/','/app.js','/style.css'):
-                file,mime={'/':('index.html','text/html'),'/app.js':('app.js','text/javascript'),'/style.css':('style.css','text/css')}[p]
-                return self.send(open(file,'rb').read(),mime=mime+'; charset=utf-8')
-            elif p.startswith('/list?'):return self.send(search(unquote(p[6:])))
-            elif p=='/backup':return self.send(search('',True))
-            elif re.fullmatch('/photo/[a-f0-9]{32,64}',p):
-                photo=es('_doc/'+p[7:])['_source'].get('photo','')
-                if photo.startswith('data:image/'):return self.send(base64.b64decode(photo.split(',',1)[1]),mime='image/png' if photo.startswith('data:image/png') else 'image/jpeg')
-                return self.send(b'',204)
-            self.send(False,404)
-        except Exception as err:
-            print(type(err).__name__,getattr(err,'code',''),flush=True)
-            self.send('Could not read recipe. Try pasting the ingredients and steps.' if p=='/clip' else 'Import failed. Check the file format and reload to see any saved recipes.' if p=='/import' else 'Request failed. Refresh and try again.',400)
-        finally:slots.release()
-    do_POST=do_GET
 
-if __name__=='__main__':ThreadingHTTPServer(('',8080),App).serve_forever()
+    def do_GET(self):
+        p = self.path
+        if p == "/health":
+            return self.send(True)
+        if not hmac.compare_digest(
+            self.headers.get("Authorization", "").encode(), auth.encode()
+        ):
+            return self.send(False, 401, challenge=True)
+        if not slots.acquire(False):
+            return self.send("Busy, try again", 503)
+        try:
+            if self.command == "POST":
+                if self.headers.get("X-Recipe") != "1":
+                    return self.send(False, 403)
+                size = int(self.headers["Content-Length"])
+                if size > 96000000:
+                    return self.send("Split into files under 96 MB", 413)
+                body = self.rfile.read(size)
+                if len(body) != size:
+                    raise ValueError()
+                if re.fullmatch("/chunk/(save|import)/[a-f0-9-]{36}/[0-9]+/[01]", p):
+                    p, body = chunk(p, body)
+                    if p is None:
+                        return self.send(True)
+                if p == "/import":
+                    return self.send(restore(body))
+                data = json.loads(body)
+                if p == "/clip":
+                    return self.send(clip(data))
+                ident = data.pop("id", None) or uuid.uuid4().hex
+                if not re.fullmatch("[a-f0-9]{32,64}", ident):
+                    raise ValueError()
+                if p == "/delete":
+                    return self.send(
+                        es("_doc/" + ident + "?refresh=true", method="DELETE")
+                    )
+                if p == "/save":
+                    validate(data)
+                    es(
+                        "_update/" + ident + "?refresh=true",
+                        dict(doc=data, doc_as_upsert=True),
+                    )
+                    return self.send(ident)
+            elif p in ("/", "/app.js", "/style.css"):
+                file, mime = {
+                    "/": ("index.html", "text/html"),
+                    "/app.js": ("app.js", "text/javascript"),
+                    "/style.css": ("style.css", "text/css"),
+                }[p]
+                return self.send(open(file, "rb").read(), mime=mime + "; charset=utf-8")
+            elif p.startswith("/list?"):
+                return self.send(search(unquote(p[6:])))
+            elif p == "/backup":
+                return self.send(search("", True))
+            elif re.fullmatch("/photo/[a-f0-9]{32,64}", p):
+                photo = es("_doc/" + p[7:])["_source"].get("photo", "")
+                if photo.startswith("data:image/"):
+                    return self.send(
+                        base64.b64decode(photo.split(",", 1)[1]),
+                        mime=(
+                            "image/png"
+                            if photo.startswith("data:image/png")
+                            else "image/jpeg"
+                        ),
+                    )
+                return self.send(b"", 204)
+            self.send(False, 404)
+        except Exception as err:
+            print(type(err).__name__, getattr(err, "code", ""), flush=True)
+            self.send(
+                (
+                    "Could not read recipe. Try pasting the ingredients and steps."
+                    if p == "/clip"
+                    else (
+                        "Import failed. Check the file format and reload to see any saved recipes."
+                        if p == "/import"
+                        else "Request failed. Refresh and try again."
+                    )
+                ),
+                400,
+            )
+        finally:
+            slots.release()
+
+    do_POST = do_GET
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("", 8080), App).serve_forever()

@@ -1,9 +1,49 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Saffron · Family cookbook</title><meta name="theme-color" content="#fbfaf6"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script></head>
-<body><header><div class="brand"><svg width="40" height="40" viewBox="0 0 40 40" fill="#bc4a29"><path d="M2 18h36a18 18 0 0 1-36 0M12 34h16v3H12zM20 16Q8 16 9 5q11 1 11 11M22 15Q21 3 32 2q0 10-10 13"/></svg>Saffron</div><nav></nav><button id="tools">Import &amp; export</button></header>
-<main><div id="top"><h1>Recipes</h1><button class="primary" id="add">＋ New recipe</button></div>
-<div id="filters"><input type="search" placeholder="Search recipes, ingredients, or notes" aria-label="Search recipes"><select aria-label="Category" id="category"></select><button id="favorites">♡ Favorites</button></div>
-<section id="content">Opening your cookbook…</section></main>
-<dialog><button aria-label="Close" id="close">×</button><article></article></dialog><button id="timer" hidden></button><div role="status" hidden></div></body></html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <title>Saffron · Family cookbook</title>
+    <meta name="theme-color" content="#fbfaf6" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="stylesheet" href="/style.css" />
+    <script defer src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg width="40" height="40" viewBox="0 0 40 40" fill="#bc4a29">
+          <path
+            d="M2 18h36a18 18 0 0 1-36 0M12 34h16v3H12zM20 16Q8 16 9 5q11 1 11 11M22 15Q21 3 32 2q0 10-10 13"
+          /></svg
+        >Saffron
+      </div>
+      <nav></nav>
+      <button id="tools">Import &amp; export</button>
+    </header>
+    <main>
+      <div id="top">
+        <h1>Recipes</h1>
+        <button class="primary" id="add">＋ New recipe</button>
+      </div>
+      <div id="filters">
+        <input
+          type="search"
+          placeholder="Search recipes, ingredients, or notes"
+          aria-label="Search recipes"
+        /><select aria-label="Category" id="category"></select
+        ><button id="favorites">♡ Favorites</button>
+      </div>
+      <section id="content">Opening your cookbook…</section>
+    </main>
+    <dialog>
+      <button aria-label="Close" id="close">×</button>
+      <article></article>
+    </dialog>
+    <button id="timer" hidden></button>
+    <div role="status" hidden></div>
+  </body>
+</html>
