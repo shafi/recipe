@@ -1,0 +1,30 @@
+name: Publish cookbook
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m unittest discover -s tests
+          node --check app/app.js
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: .
+          push: true
+          tags: |
+            ghcr.io/shafi/recipe:${{ github.sha }}
+            ghcr.io/shafi/recipe:latest
+      - run: echo 'ghcr.io/shafi/recipe@${{ steps.build.outputs.digest }}' >> "$GITHUB_STEP_SUMMARY"

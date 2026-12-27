@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.env
+kitchen/
+recipes.yaml
+provision.py
+package*.json

@@ -1,0 +1,226 @@
+const $ = s => document.querySelector(s)
+const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
+const tabs = {recipe:'Recipes',meal:'Meal plan',grocery:'Groceries',pantry:'Pantry'}
+const dialog=$('dialog'), panel=$('article'), search=$('[type=search]'), content=$('#content')
+let rows=[], tab='recipe', favorites=false, matches=null, debounce, notice, offset=0, current, scale=1
+const date = (n=0) => {const d=new Date();d.setDate(d.getDate()+n);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')}
+const split = v => String(v||'').split('\n').map(x=>x.trim()).filter(Boolean)
+const tags = r => String(r.tags||'').split(',').map(s=>s.trim()).filter(Boolean)
+const find = id => rows.find(r=>r.id===id)
+const recipes = () => rows.filter(r=>r.kind==='recipe').sort((a,b)=>a.title.localeCompare(b.title))
+const btn=(name,label,id='',cls='')=>`<button type="button" data-action="${name}" data-id="${esc(id)}" class="${cls}">${esc(label)}</button>`
+function message(text){
+  let box=$('[role=status]')
+  ;(dialog.open?panel:document.body).append(box)
+  box.textContent=text;box.hidden=false
+  clearTimeout(notice);notice=setTimeout(()=>box.hidden=true,4500)
+}
+async function api(path,data){
+  const res=await fetch('/'+path,data===undefined?{}:{method:'POST',headers:{'X-Recipe':'1'},body:data instanceof File?data:JSON.stringify(data)})
+  if(!res.ok) throw Error(res.status===401?'Refresh to sign in.':await res.json().catch(()=> 'Request failed. Try a smaller file.'))
+  return res.json()
+}
+window.addEventListener('unhandledrejection',e=>message(e.reason.message))
+function modal(html){
+  document.body.append($('[role=status]'))
+  panel.innerHTML=html
+  if(!dialog.open)dialog.showModal()
+  dialog.scrollTop=0
+}
+$('#close').onclick=()=>dialog.close()
+dialog.onclose=()=>{document.body.append($('[role=status]'));lock?.release()}
+let lock
+function card(r){
+  return `<div class="card"><button class="open" data-action="show" data-id="${r.id}">
+    ${r.hasPhoto?`<img loading="lazy" class="picture" src="/photo/${r.id}" alt="">`:`<span class="picture placeholder">${esc(r.title[0])}</span>`}
+    <span class="copy"><span class="tag">${esc(tags(r)[0]||'Recipe')}</span><span class="title">${esc(r.title)}</span>
+    <span class="meta">${esc([r.time,r.servings&&'Serves '+r.servings,r.rating&&'★ '+r.rating].filter(Boolean).join('  ·  ')||'View recipe')}</span></span></button>
+    ${btn('favorite',r.favorite?'♥':'♡',r.id,'heart')}</div>`
+}
+async function reload(){
+  rows=await api('list?')
+  const sel=$('#category'),previous=sel.value
+  sel.innerHTML='<option value="">All categories</option>'+[...new Set(recipes().flatMap(tags))].sort().map(t=>`<option>${esc(t)}</option>`).join('')
+  sel.value=previous;if(sel.selectedIndex<0)sel.selectedIndex=0
+  await filter()
+}
+async function filter(){
+  const q=search.value.trim()
+  const result=q?new Set((await api('list?'+encodeURIComponent(q))).map(r=>r.id)):null
+  if(search.value.trim()!==q)return
+  matches=result;render()
+}
+search.oninput=()=>{clearTimeout(debounce);debounce=setTimeout(filter,220)}
+$('#category').onchange=()=>render()
+$('#favorites').onclick=()=>{favorites=!favorites;render()}
+function render(){
+  $('nav').innerHTML=Object.entries(tabs).map(([k,v])=>btn('tab',v,k,k===tab?'active':'')).join('')
+  $('h1').textContent=tabs[tab]
+  $('#filters').hidden=tab!=='recipe'
+  $('#add').textContent='＋ '+({recipe:'New recipe',meal:'Plan meal',grocery:'Add item',pantry:'Add item'})[tab]
+  $('#favorites').classList.toggle('active',favorites)
+  let list=rows.filter(r=>r.kind===tab)
+  if(tab==='recipe'){
+    let cat=$('#category').value
+    list=recipes().filter(r=>(!matches||matches.has(r.id))&&(!favorites||r.favorite)&&(!cat||tags(r).includes(cat)))
+    content.innerHTML=list.length?`<div class="grid">${list.map(card).join('')}</div>`:'<h3>No recipes here yet</h3><p>Add a recipe, import a collection, or adjust your filters.</p>'
+  }else if(tab==='meal'){
+    content.innerHTML=`<div class="between">${btn('prev','← Week')}${btn('today','Today')}${btn('next','Week →')}</div>`+
+    Array.from({length:7},(_,i)=>{
+      let d=date(i+offset)
+      return `<div class="between item"><strong>${new Date(d+'T12:00').toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</strong>
+      <div class="grow">${list.filter(r=>r.day===d).map(r=>btn('show',r.slot+' · '+r.title,r.ref)+btn('remove','×',r.id)).join(' ')}</div>${btn('plan','＋',d)}</div>`
+    }).join('')
+  }else{
+    list.sort((a,b)=>Number(!!a.done)-Number(!!b.done)||a.title.localeCompare(b.title))
+    content.innerHTML=list.map(r=>`<div class="item"><label class="row grow ${r.done?'done':''}"><input type="checkbox" data-action="check" data-id="${r.id}" ${r.done?'checked':''}><span>${esc(r.title)} ${r.expiry?'<small> · '+esc(r.expiry)+'</small>':''}</span></label>${btn('move',tab==='grocery'?'To pantry':'Buy',r.id)}${btn('remove','×',r.id)}</div>`).join('')||'<p>Your list is empty. Add items here or from a recipe.</p>'
+  }
+}
+function field(name,label,value='',type='text',extra=''){
+  return `<label>${label}${type==='area'?`<textarea name="${name}">${esc(value)}</textarea>`:`<input type="${type}" name="${name}" value="${esc(value)}" ${extra}>`}</label>`
+}
+function form(title,html,submit){
+  modal(`<h2>${esc(title)}</h2><form>${html}<br><button class="primary">Save</button></form>`)
+  const f=$('form')
+  f.onsubmit=async e=>{
+    e.preventDefault()
+    const b=f.querySelector('.primary');b.disabled=true
+    try{await submit(Object.fromEntries(new FormData(f)))}finally{b.disabled=false}
+  }
+}
+async function save(r){
+  const id=await api('save',r)
+  dialog.close()
+  await reload()
+  return id
+}
+function edit(r={}){
+  form(r.id?'Edit recipe':'New recipe',
+    (!r.title?btn('web','Import from a website'):'')+
+    field('title','Recipe name',r.title,'text','required')+
+    field('tags','Categories · comma separated',r.tags)+
+    '<div class="row">'+field('servings','Servings',r.servings||2,'number','min="1" required')+field('time','Total time',r.time)+field('rating','Stars',r.rating,'number','min="1" max="5"')+'</div>'+
+    field('ingredients','Ingredients · one per line',r.ingredients,'area')+
+    field('steps','Directions · one step per line',r.steps,'area')+
+    field('notes','Notes',r.notes,'area')+field('source','Source',r.source)+
+    '<label>Photo<input type="file" accept="image/*" name="photo"></label>',async data=>{
+      const file=data.photo;delete data.photo
+      if(file.size){
+        let img=await createImageBitmap(file)
+        let c=document.createElement('canvas'),k=Math.min(1,1200/Math.max(img.width,img.height))
+        c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+        data.photo=c.toDataURL('image/jpeg',.83);data.hasPhoto=true
+      }
+      search.value='';favorites=false;$('#category').value=''
+      const id=await save({...r,...data,kind:'recipe'})
+      show(find(id))
+    })
+}
+function plan(day=date(offset),ref=''){
+  if(!recipes().length)return message('Add a recipe first.')
+  form('Plan a meal',field('day','Date',day,'date','required')+
+    '<label>Meal<select name="slot"><option>Breakfast</option><option>Lunch</option><option selected>Dinner</option><option>Snack</option></select></label>'+
+    '<label>Recipe<select name="ref">'+recipes().map(r=>`<option value="${r.id}" ${r.id===ref?'selected':''}>${esc(r.title)}</option>`).join('')+'</select></label>',
+    async d=>{tab='meal';offset=(Date.parse(d.day)-Date.parse(date()))/86400000;await save({...d,kind:'meal',title:find(d.ref).title})})
+}
+$('#add').onclick=()=>tab==='recipe'?edit():tab==='meal'?plan():form('Add item',field('title','Item and quantity','','text','required')+(tab==='pantry'?field('expiry','Use by','','date'):''),d=>save({...d,kind:tab}))
+function scaled(s){
+  if(scale===1)return s
+  return s.replace(/^(?:(\d+)\s+)?(\d+\/\d+|\d+(?:\.\d+)?)(?=\s|$)/,(_,a,b)=>{
+    const [n,d=1]=b.split('/')
+    return String(Math.round(((+a||0)+n/d)*scale*100)/100)
+  })
+}
+function ingredients(){return split(current.ingredients).map(scaled)}
+function show(r){
+  if(!r)return message('Recipe unavailable.')
+  current=r;scale=1
+  modal(`<h2>${esc(r.title)}</h2><p class="meta">${esc([r.tags,r.time].filter(Boolean).join(' · '))}</p>
+    ${r.hasPhoto?`<img class="picture" src="/photo/${r.id}" alt="">`:''}
+    <div class="row">${btn('edit','Edit')}${btn('planRecipe','Plan meal')}${btn('cook','Cook mode')}${btn('print','Print')}</div>
+    <h3>Ingredients</h3><div class="row">${btn('less','−')}<span id="serves"></span>${btn('more','＋')}${btn('shop','Add to groceries')}</div>
+    <div id="ingredients"></div><h3>Directions</h3>
+    ${split(r.steps).map((s,i)=>`<div class="step" data-action="step"><b>${i+1}</b>${esc(s)}</div>`).join('')}
+    <p>${esc(r.notes)}</p><p>${esc(r.source)}</p>${btn('remove','Delete recipe',r.id,'danger')}`)
+  portions(0)
+}
+function portions(delta){
+  let base=Number(current.servings)||1,n=Math.max(1,Math.round(scale*base)+delta)
+  scale=n/base
+  $('#serves').textContent='Serves '+n
+  $('#ingredients').innerHTML=ingredients().map(s=>`<label class="item"><input type="checkbox">${esc(s)}</label>`).join('')
+}
+$('#tools').onclick=()=>modal(`<h2>Import & export</h2>${btn('web','From a website')}
+  <h3>MacGourmet or backup</h3><p>Choose a MacGourmet property list export or Saffron JSON backup. Existing IDs are skipped. Limit 96 MB per file.</p>
+  <input type="file" id="file"><p>${btn('import','Import file','','primary')}</p><a class="btn" href="/backup" download="saffron.json">Download full backup</a>`)
+let countdown
+function timer(){
+  const minutes=Number(prompt('Set timer in minutes','10'))
+  if(!(minutes>0))return
+  clearInterval(countdown)
+  const end=Date.now()+minutes*60000,t=$('#timer')
+  t.hidden=false
+  t.onclick=()=>{clearInterval(countdown);t.hidden=true}
+  function tick(){
+    const left=Math.ceil((end-Date.now())/1000)
+    t.textContent=left>0?Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+' ×':'Time’s up! ×'
+    if(left<=0){clearInterval(countdown);navigator.vibrate?.(300)}
+  }
+  tick();countdown=setInterval(tick,500)
+}
+dialog.addEventListener('close',()=>document.body.append($('#timer')))
+document.addEventListener('click',async e=>{
+  const el=e.target.closest('[data-action]')
+  if(!el)return
+  const {action,id}=el.dataset,r=find(id)
+  switch(action){
+    case 'tab':tab=id;render();break
+    case 'prev':offset-=7;render();break
+    case 'next':offset+=7;render();break
+    case 'today':offset=0;render();break
+    case 'show':show(r);break
+    case 'edit':edit(current);break
+    case 'step':el.classList.toggle('done');break
+    case 'less':portions(-1);break
+    case 'more':portions(1);break
+    case 'print':window.print();break
+    case 'plan':plan(id);break
+    case 'planRecipe':plan(date(),current.id);break
+    case 'favorite':await save({...r,favorite:!r.favorite});break
+    case 'check':await save({...r,done:el.checked});break
+    case 'move':await save({...r,kind:tab==='grocery'?'pantry':'grocery',done:false});break
+    case 'remove':
+      if(confirm('Remove '+r.title+'?')){
+        for(const x of rows.filter(x=>x.ref===id||x.id===id))await api('delete',{id:x.id})
+        dialog.close();await reload()
+      }break
+    case 'shop':{
+      el.disabled=true
+      try{
+        const existing=new Set(rows.filter(x=>['pantry','grocery'].includes(x.kind)&&!x.done).map(x=>x.title.toLowerCase()))
+        const items=ingredients().filter((s,i)=>!$('#ingredients').children[i].firstChild.checked&&!existing.has(s.toLowerCase()))
+        for(const title of new Set(items))await api('save',{title,kind:'grocery'})
+        await reload();message('Added '+new Set(items).size+' grocery items')
+      }finally{el.disabled=false}
+      break
+    }
+    case 'cook':
+      try{lock=await navigator.wakeLock.request('screen')}catch{}
+      panel.prepend($('#timer'));el.textContent='Set timer';el.dataset.action='timer'
+      $('#ingredients').scrollIntoView();break
+    case 'timer':timer();break
+    case 'web':form('Import from web',field('url','Recipe URL','','url','required placeholder="https://"'),async d=>edit(await api('clip',d.url)));$('form .primary').textContent='Preview recipe';break
+    case 'import':{
+      const file=$('#file').files[0]
+      if(!file)return message('Choose a file first.')
+      el.disabled=true;el.textContent='Importing…'
+      try{
+        const result=await api('import',file)
+        dialog.close();tab='recipe';search.value='';favorites=false;$('#category').value=''
+        await new Promise(resolve=>setTimeout(resolve,1200));await reload()
+        message(result.added+' added · '+result.skipped+' skipped')
+      }finally{el.disabled=false;el.textContent='Import file'}
+    }
+  }
+})
+reload()
