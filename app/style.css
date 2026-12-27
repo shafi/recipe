@@ -347,3 +347,21 @@ p {
     overflow: visible;
   }
 }
+.welcome {
+  background: #eef1e6;
+  border-radius: 22px;
+  text-align: center;
+  padding: clamp(28px, 6vw, 70px) 18px;
+}
+.welcome h3 {
+  font-size: clamp(26px, 4vw, 36px);
+  font-weight: 500;
+}
+.welcome p {
+  color: #506453;
+  margin: 12px auto 22px;
+  max-width: 420px;
+}
+.welcome .row {
+  justify-content: center;
+}

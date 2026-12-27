@@ -61,13 +61,19 @@ function message(text) {
   notice = setTimeout(() => (box.hidden = true), 4500);
 }
 async function api(path, data) {
-  const body =
+  let body =
     data === undefined
       ? null
       : data instanceof Blob
         ? data
         : new Blob([JSON.stringify(data)]);
   if (body?.size > 96000000) throw Error("Split into files under 96 MB");
+  if (body?.size > 32768 && window.CompressionStream) {
+    const compressed = await new Response(
+      body.stream().pipeThrough(new CompressionStream("gzip")),
+    ).blob();
+    if (compressed.size < body.size) body = compressed;
+  }
   if (body?.size > 32768) {
     const token = crypto.randomUUID();
     let result;
@@ -177,7 +183,17 @@ function render() {
     );
     content.innerHTML = list.length
       ? `<div class="grid">${list.map(card).join("")}</div>`
-      : "<h3>No recipes here yet</h3><p>Add a recipe, import a collection, or adjust your filters.</p>";
+      : recipes().length
+        ? "<h3>No matching recipes</h3><p>Try clearing your filters or searching for an ingredient.</p>"
+        : `<div class="welcome"><svg viewBox="0 0 200 115" width="190" aria-hidden="true">
+      <ellipse fill="#d9dfcc" cx="101" cy="100" rx="85" ry="7"/>
+      <g transform="rotate(-16 59 74)"><rect x="32" y="13" width="68" height="85" rx="6" fill="#23523c"/><path d="M42 14v82" stroke="#97af85" stroke-width="2"/>
+      <path d="M58 51c-8-18 9-20 12-14 13-12 22 5 12 12l-1 12H60z" fill="#fff6d9"/><path d="M58 70h25" stroke="#edc286" stroke-width="3"/></g>
+      <path d="M123 75Q95 48 113 27Q134 44 123 75M127 76Q127 22 165 16Q165 53 127 76M128 79Q155 48 182 57Q166 80 128 79" fill="#72945e"/>
+      <circle cx="97" cy="72" r="22" fill="#e48d32"/><circle cx="134" cy="75" r="21" fill="#c64c2b"/><path d="M134 58l-14 7 9 1-2 6 9-6 12 4-7-9 5-5-10 2-5-9z" fill="#284d32"/>
+      <path d="M56 73h118q-7 22-35 28H89Q62 93 56 73" fill="#fbf8e9" stroke="#b67443" stroke-width="2"/><path d="M61 80h108" stroke="#b67443" stroke-width="3"/></svg>
+      <h3>Start your family cookbook</h3><p>Bring over your MacGourmet collection or save a recipe from the web.</p>
+      <div class="row">${btn("tools", "Import a collection", "", "primary")}${btn("web", "Paste a recipe URL")}</div></div>`;
   } else if (tab === "meal") {
     content.innerHTML =
       `<div class="between">${btn("prev", "← Week")}${btn("today", "Today")}${btn("next", "Week →")}</div>` +
@@ -266,11 +282,11 @@ function edit(r = {}) {
       if (file.size) {
         let img = await createImageBitmap(file);
         let c = document.createElement("canvas"),
-          k = Math.min(1, 1200 / Math.max(img.width, img.height));
+          k = Math.min(1, 960 / Math.max(img.width, img.height));
         c.width = img.width * k;
         c.height = img.height * k;
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        data.photo = c.toDataURL("image/jpeg", 0.83);
+        data.photo = c.toDataURL("image/jpeg", 0.78);
         data.hasPhoto = true;
       }
       search.value = "";
@@ -487,6 +503,9 @@ document.addEventListener("click", async (e) => {
       break;
     case "timer":
       timer();
+      break;
+    case "tools":
+      $("#tools").click();
       break;
     case "web":
       form(

@@ -1,4 +1,4 @@
-import time
+import gzip, io, time
 import base64, hashlib, hmac, json, os, re, ssl, threading, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import HTTPError
@@ -118,13 +118,16 @@ def chunk(path, body):
         for key in list(uploads):
             if now - uploads[key][0] > 120:
                 del uploads[key]
-        if position == "0" and len(uploads) < 3:
+        if position == "0":
+            if len(uploads) >= 10:
+                del uploads[min(uploads, key=lambda k: uploads[k][0])]
             uploads[token] = (now, bytearray())
         _, buf = uploads[token]
         if (
             len(buf) != int(position)
             or len(body) > 32768
             or len(buf) + len(body) > 96000000
+            or sum(len(v[1]) for v in uploads.values()) + len(body) > 192000000
         ):
             raise ValueError()
         buf.extend(body)
@@ -182,6 +185,11 @@ class App(BaseHTTPRequestHandler):
                     p, body = chunk(p, body)
                     if p is None:
                         return self.send(True)
+                if body.startswith(b"\x1f\x8b"):
+                    with gzip.GzipFile(fileobj=io.BytesIO(body)) as stream:
+                        body = stream.read(96000001)
+                        if len(body) > 96000000:
+                            raise ValueError()
                 if p == "/import":
                     return self.send(restore(body))
                 data = json.loads(body)
