@@ -1,0 +1,53 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const { adapt, parse, ratioFor, direction } = require("../app/cooking");
+const recipe = [
+  "1 lb chicken",
+  "1 tsp paprika",
+  "1 1/2 cups stock",
+  "salt to taste",
+];
+test("anchor drives all amounts and instructions", () => {
+  const k = ratioFor(parse(recipe[0]), "32 oz");
+  assert.equal(k, 2);
+  const a = adapt(recipe, k, "original", true, 0);
+  assert.deepEqual(
+    a.map((v) => v.line),
+    ["2 lb chicken", "1.5 tsp paprika", "3 cups stock", "salt to taste"],
+  );
+  assert.equal(
+    direction(
+      "Mix chicken with 1 tsp paprika. Add 1/2 cup stock for 15 minutes at 350°F.",
+      a,
+      "original",
+    ),
+    "Mix chicken (2 lb) with 1.5 tsp paprika. Add 1 cup stock for 15 minutes at 350°F.",
+  );
+  assert.equal(direction("Use {{1}}.", a, "original"), "Use 2 lb chicken.");
+  assert.equal(
+    direction("Add remaining stock.", a, "original"),
+    "Add remaining stock.",
+  );
+});
+test("units and fractions", () => {
+  assert.equal(parse("1½ cups milk").amount, 1.5);
+  assert.equal(parse("200g butter").amount, 200);
+  assert.equal(ratioFor(parse("1 lb chicken"), "2 cups"), null);
+  assert.equal(parse("1-2 cloves garlic"), null);
+  assert.equal(parse("1/0 tsp salt"), null);
+  assert.deepEqual(
+    adapt(["1 lb chicken", "1 cup stock"], 1, "metric", true).map(
+      (x) => x.text,
+    ),
+    ["453.6 g", "236.6 ml"],
+  );
+  assert.equal(adapt(["453.59237 g flour"], 1, "us", true)[0].text, "1 lb");
+});
+test("preserve baking ratios, manual selection, and linear mode", () => {
+  assert.equal(
+    adapt([...recipe, "1 tsp baking powder"], 2, "original", true)[1].text,
+    "2 tsp",
+  );
+  assert.equal(adapt(recipe, 2, "original", true, 1)[1].text, "2 tsp");
+  assert.equal(adapt(recipe, 2, "original", false)[1].text, "2 tsp");
+});

@@ -45,6 +45,11 @@ const tags = (r) =>
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+const labels = (r) =>
+  tags({ tags: r.labels })
+    .map((t) => t.replace(/^#+/, "").trim().toLowerCase())
+    .filter(Boolean);
+let tagFilter = "";
 const find = (id) => rows.find((r) => r.id === id);
 const recipes = () =>
   rows
@@ -145,12 +150,44 @@ async function filter() {
     ? new Set((await api("list?" + encodeURIComponent(q))).map((r) => r.id))
     : null;
   if (search.value.trim() !== q) return;
+  if (result)
+    for (const r of recipes()) {
+      const text = [r.title, r.tags, r.labels, r.ingredients, r.steps, r.notes]
+        .join(" ")
+        .toLowerCase();
+      if (
+        q
+          .toLowerCase()
+          .split(/\s+/)
+          .every((t) => text.includes(t))
+      )
+        result.add(r.id);
+    }
   matches = result;
   render();
 }
 search.oninput = () => {
   clearTimeout(debounce);
-  debounce = setTimeout(filter, 220);
+  const terms = search.value.trim().toLowerCase().split(/\s+/);
+  matches = new Set(
+    recipes()
+      .filter((r) => {
+        const haystack = [
+          r.title,
+          r.tags,
+          r.labels,
+          r.ingredients,
+          r.steps,
+          r.notes,
+        ]
+          .join(" ")
+          .toLowerCase();
+        return terms.every((t) => haystack.includes(t));
+      })
+      .map((r) => r.id),
+  );
+  render();
+  debounce = setTimeout(filter, 140);
 };
 $("#category").onchange = () => render();
 $("#favorites").onclick = () => {
@@ -172,12 +209,21 @@ function render() {
       pantry: "Add item",
     }[tab];
   $("#favorites").classList.toggle("active", favorites);
+  const allTags = [...new Set(recipes().flatMap(labels))].sort();
+  if (!allTags.includes(tagFilter)) tagFilter = "";
+  $("#tagbar").innerHTML =
+    tab === "recipe"
+      ? allTags
+          .map((t) => btn("tag", "#" + t, t, tagFilter === t ? "active" : ""))
+          .join("")
+      : "";
   let list = rows.filter((r) => r.kind === tab);
   if (tab === "recipe") {
     let cat = $("#category").value;
     list = recipes().filter(
       (r) =>
         (!matches || matches.has(r.id)) &&
+        (!tagFilter || labels(r).includes(tagFilter)) &&
         (!favorites || r.favorite) &&
         (!cat || tags(r).includes(cat)),
     );
@@ -255,6 +301,13 @@ function edit(r = {}) {
     (!r.title ? btn("web", "Import from a website") : "") +
       field("title", "Recipe name", r.title, "text", "required") +
       field("tags", "Categories · comma separated", r.tags) +
+      field(
+        "labels",
+        "Tags · comma separated",
+        r.labels,
+        "text",
+        'placeholder="weeknight, spicy, freezer"',
+      ) +
       '<div class="row">' +
       field(
         "servings",
@@ -273,12 +326,15 @@ function edit(r = {}) {
         "area",
       ) +
       field("steps", "Directions · one step per line", r.steps, "area") +
+      "<small>Use ingredient names for automatic amounts, or insert {{1}} for the first ingredient with its quantity, {{2}} for the second, and so on.</small>" +
       field("notes", "Notes", r.notes, "area") +
       field("source", "Source", r.source) +
       '<label>Photo<input type="file" accept="image/*" name="photo"></label>',
     async (data) => {
       const file = data.photo;
       delete data.photo;
+      data.labels = [...new Set(labels(data))].join(", ");
+      tagFilter = "";
       if (file.size) {
         let img = await createImageBitmap(file);
         let c = document.createElement("canvas"),
@@ -329,44 +385,71 @@ $("#add").onclick = () =>
             (tab === "pantry" ? field("expiry", "Use by", "", "date") : ""),
           (d) => save({ ...d, kind: tab }),
         );
-function scaled(s) {
-  if (scale === 1) return s;
-  return s.replace(
-    /^(?:(\d+)\s+)?(\d+\/\d+|\d+(?:\.\d+)?)(?=\s|$)/,
-    (_, a, b) => {
-      const [n, d = 1] = b.split("/");
-      return String(Math.round(((+a || 0) + n / d) * scale * 100) / 100);
-    },
-  );
-}
+let adapted = [],
+  anchor = -1;
 function ingredients() {
-  return split(current.ingredients).map(scaled);
+  return adapted.map((v) => v.line);
 }
 function show(r) {
   if (!r) return message("Recipe unavailable.");
   current = r;
   scale = 1;
-  modal(`<h2>${esc(r.title)}</h2><p class="meta">${esc([r.tags, r.time].filter(Boolean).join(" · "))}</p>
-    ${r.hasPhoto ? `<img class="picture" src="/photo/${r.id}" alt="">` : ""}
-    <div class="row">${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
-    <h3>Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("shop", "Add to groceries")}</div>
-    <div id="ingredients"></div><h3>Directions</h3>
-    ${split(r.steps)
-      .map(
-        (s, i) =>
-          `<div class="step" data-action="step"><b>${i + 1}</b>${esc(s)}</div>`,
-      )
-      .join("")}
-    <p>${esc(r.notes)}</p><p>${esc(r.source)}</p>${btn("remove", "Delete recipe", r.id, "danger")}`);
+  anchor = -1;
+  modal(`<h2>${esc(r.title)}</h2><p class="meta">${esc([r.tags, r.time, ...labels(r).map((t) => "#" + t)].filter(Boolean).join(" · "))}</p>
+ ${r.hasPhoto ? `<img class="picture" src="/photo/${r.id}" alt="">` : ""}
+ <div class="row">${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
+ <h3>Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
+ <div class="row"><label>Units<select id="units"><option value="original">Original</option><option value="metric">Metric</option><option value="us">US customary</option></select></label>
+ <label>Scaling<select id="scaling"><option value="smart">Gentle seasoning</option><option value="linear">Proportional</option></select></label></div>
+ <small>Tap a quantity to scale the whole recipe. Changes apply to this cooking session.</small>
+ <div id="ingredients"></div><p id="advice" class="meta"></p>${btn("shop", "Add to groceries")}
+ <h3>Directions</h3><div id="directions"></div>
+ <p>${esc(r.notes)}</p><p>${esc(r.source)}</p>${btn("remove", "Delete recipe", r.id, "danger")}`);
+  $("#units").onchange = $("#scaling").onchange = () => portions(0);
   portions(0);
 }
 function portions(delta) {
-  let base = Number(current.servings) || 1,
-    n = Math.max(1, Math.round(scale * base) + delta);
-  scale = n / base;
-  $("#serves").textContent = "Serves " + n;
-  $("#ingredients").innerHTML = ingredients()
-    .map((s) => `<label class="item"><input type="checkbox">${esc(s)}</label>`)
+  const base = Number(current.servings) || 1;
+  if (delta) {
+    anchor = -1;
+    scale = Math.max(1, scale * base + delta) / base;
+  }
+  const system = $("#units").value;
+  const checks = [...document.querySelectorAll("#ingredients input")].map(
+    (e) => e.checked,
+  );
+  const done = [...document.querySelectorAll("#directions .step")].map((e) =>
+    e.classList.contains("done"),
+  );
+  adapted = Cooking.adapt(
+    split(current.ingredients),
+    scale,
+    system,
+    $("#scaling").value === "smart",
+    anchor,
+  );
+  $("#serves").textContent = "Serves " + Cooking.format(scale * base);
+  $("#ingredients").innerHTML = adapted
+    .map(
+      (v, i) =>
+        `<div class="item"><input aria-label="Check ingredient ${i + 1}" type="checkbox" ${checks[i] ? "checked" : ""}>${v.p ? btn("quantity", v.text, i, i === anchor ? "active" : "") + "<span>" + esc(v.p.name) + (v.gentle ? " <small>· to taste</small>" : "") + "</span>" : esc(v.line)}</div>`,
+    )
+    .join("");
+  const advice = [];
+  if (adapted.some((v) => v.gentle))
+    advice.push(
+      "Start with less seasoning and adjust to taste. At double the yield, marked herbs and spices use 1½ times the original amount.",
+    );
+  if (scale !== 1)
+    advice.push(
+      "Check pan size, evaporation and cooking time separately. Review unmeasured ingredients and divided amounts.",
+    );
+  $("#advice").textContent = advice.join(" ");
+  $("#directions").innerHTML = split(current.steps)
+    .map(
+      (s, i) =>
+        `<div class="step ${done[i] ? "done" : ""}" data-action="step"><b>${i + 1}</b>${esc(Cooking.direction(s, adapted, system))}</div>`,
+    )
     .join("");
 }
 $("#tools").onclick = () =>
@@ -434,6 +517,39 @@ document.addEventListener("click", async (e) => {
     case "step":
       el.classList.toggle("done");
       break;
+    case "tag":
+      tagFilter = tagFilter === id ? "" : id;
+      render();
+      break;
+    case "reset":
+      anchor = -1;
+      scale = 1;
+      $("#units").value = "original";
+      portions(0);
+      break;
+    case "quantity": {
+      const v = adapted[Number(id)];
+      const input = prompt(
+        "How much " +
+          v.p.name +
+          "? Include a compatible unit or enter a number in the displayed unit.",
+        v.text,
+      );
+      if (input === null || input === v.text) break;
+      const value = Cooking.parse(input);
+      const ratio =
+        value &&
+        Cooking.ratioFor(
+          v.p,
+          input + (!value.unit && v.unit ? " " + v.unit.name : ""),
+        );
+      if (!ratio)
+        return message("Enter a positive quantity in compatible units.");
+      anchor = Number(id);
+      scale = ratio;
+      portions(0);
+      break;
+    }
     case "less":
       portions(-1);
       break;

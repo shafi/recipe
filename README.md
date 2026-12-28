@@ -4,10 +4,41 @@ A self-hosted family cookbook. One shared household login, an iPhone-friendly we
 
 ## Running
 
-Build with `docker build -t saffron .`. Serve port 8080 behind HTTPS. Set PASSWORD for user `family`, ES to the HTTPS Elasticsearch origin, API_KEY to an encoded Elasticsearch API key with read and write access only to `family-recipes`, and CA to the mounted CA certificate path (defaults to /secret/ca.crt). Provision the index first with dynamic mapping disabled, kind as keyword and title, ingredients, tags, steps and notes as text. Back up this index regularly. Photos are stored in the document source.
+Build with `docker build -t saffron .`. Serve port 8080 behind HTTPS. Set PASSWORD for user `family`, ES to the HTTPS Elasticsearch origin, API_KEY to an encoded Elasticsearch API key with read and write access only to `family-recipes`, and CA to the mounted CA certificate path (defaults to /secret/ca.crt). Provision the index first with dynamic mapping disabled, kind as keyword and title, ingredients, tags, labels, steps and notes as text. Back up this index regularly. Photos are stored in the document source.
 
 Use Import & export to load XML or binary MacGourmet property lists or download a JSON backup. Imports skip existing document IDs. Keep the original exports because some metadata and image formats may not transfer. Website import supports public HTTPS pages with Recipe JSON-LD. Cooking timers require the page to remain active. Serving adjustments scale leading numeric quantities and common slash fractions. Pantry matching uses exact item names including quantities.
 
 ## Development
 
 Run `python3 -m unittest discover -s tests` and `node --check app/app.js`. The server uses the Python standard library. The main branch publishes ghcr.io/shafi/recipe tagged with the commit SHA and latest. Promote the digest from the workflow summary in the private GitOps chart.
+
+## Cooking and searching
+
+Categories and tags have separate comma-separated fields. Tap a tag to filter. Search updates locally on each keystroke and adds Elasticsearch matches. Existing installations must add a text mapping for the new `labels` field.
+
+Tap a quantity to set the batch size, e.g. change 1 lb chicken to 2 lb or 32 oz. A number alone uses the displayed unit. Switch between original units, metric and US customary. Mass and volume stay separate. These adjustments carry over into groceries and leave the saved recipe intact.
+
+Directions recognize exact, unique ingredient names. For precise references use `{{1}}` for the first nonempty ingredient line, `{{2}}` for the second and so on. Recheck references after reordering ingredients. Review ranges, divided ingredients, unrecognized units, cooking times and pan sizes manually.
+
+Gentle seasoning uses the [Kansas State Extension recommendation](https://www.ksre.k-state.edu/fcs/agent-resources/lesson-series/fcs-lesson-series/MF2920%20seasoning%20with%20herbs%20and%20spices%20fact%20sheet.pdf) of 1.5 times the herbs and spices when doubling. For other increases we interpolate using factor raised to log2(1.5), a heuristic. It only affects recognized seasonings. The selected ingredient, reductions and recipes with detected leavening stay proportional. Use proportional mode for other baking recipes or precise formulas.
+
+## Agent access
+
+Mount a separate random token at /secret/MCP_TOKEN or set MCP_TOKEN for local development. With no token the endpoint rejects access. Set MCP_ORIGIN to the exact HTTPS origin for browser clients. Only share the token with agents trusted to read and write the whole cookbook. Do not put it in a URL or commit it.
+
+Configure a Streamable HTTP client with endpoint /mcp and an Authorization header containing Bearer followed by a space and the token. The server supports MCP versions 2025-03-26, 2025-06-18 and 2025-11-25. Tools include search_recipes, get_recipe, add_recipe and update_recipe. Search supports offset pagination. Tags and categories are comma-separated strings. Ingredients and steps are newline-separated strings. No delete tool is exposed.
+
+For Codex with a local Kubernetes tunnel, run the following in a terminal and leave it open.
+
+```sh
+kubectl -n recipes port-forward service/recipes 18080:8080
+```
+
+In a second terminal, load the secret and register the server. Start the client from a shell with the variable set.
+
+```sh
+export SAFFRON_TOKEN="$(kubectl -n recipes get secret recipes -o jsonpath='{.data.MCP_TOKEN}' | base64 -d)"
+codex mcp add saffron --url http://127.0.0.1:18080/mcp --bearer-token-env-var SAFFRON_TOKEN
+```
+
+Run `node --test tests/cooking.test.js` for scaling and direction tests.

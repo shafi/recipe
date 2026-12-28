@@ -365,3 +365,28 @@ p {
 .welcome .row {
   justify-content: center;
 }
+#tagbar:not(:empty) {
+  margin: -8px 0 24px;
+  gap: 8px;
+}
+#tagbar button {
+  border-radius: 24px;
+  padding: 7px 14px;
+  overflow-wrap: anywhere;
+}
+#ingredients button {
+  flex: none;
+  padding: 8px 10px;
+}
+#ingredients .item {
+  cursor: default;
+}
+#ingredients .item small {
+  color: var(--red);
+}
+@media print {
+  #ingredients button {
+    display: inline !important;
+    border: 0;
+  }
+}

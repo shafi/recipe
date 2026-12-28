@@ -1,3 +1,5 @@
+from agent import rpc
+from pathlib import Path
 import gzip, io, time
 import base64, hashlib, hmac, json, os, re, ssl, threading, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -83,7 +85,14 @@ def search(q, backup=False):
         {
             "multi_match": {
                 "query": q,
-                "fields": ["title^4", "ingredients^2", "tags^3", "notes", "steps"],
+                "fields": [
+                    "title^4",
+                    "ingredients^2",
+                    "tags^3",
+                    "labels^3",
+                    "notes",
+                    "steps",
+                ],
                 "fuzziness": "AUTO",
                 "operator": "and",
             }
@@ -148,7 +157,9 @@ class App(BaseHTTPRequestHandler):
         if not isinstance(data, bytes):
             data = json.dumps(data).encode()
         self.send_response(status)
-        if challenge:
+        if challenge == "bearer":
+            self.send_header("WWW-Authenticate", 'Bearer realm="Saffron"')
+        elif challenge:
             self.send_header("WWW-Authenticate", 'Basic realm="Family cookbook"')
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
@@ -163,6 +174,48 @@ class App(BaseHTTPRequestHandler):
 
     def do_GET(self):
         p = self.path
+        if p == "/mcp":
+            origin = self.headers.get("Origin")
+            if origin and origin != os.getenv(
+                "MCP_ORIGIN", "https://recipes.shafi.org"
+            ):
+                return self.send(False, 403)
+            tokenfile = Path("/secret/MCP_TOKEN")
+            token = (
+                tokenfile.read_text().strip()
+                if tokenfile.is_file()
+                else os.getenv("MCP_TOKEN", "")
+            )
+            if not token or not hmac.compare_digest(
+                self.headers.get("Authorization", "").encode(),
+                ("Bearer " + token).encode(),
+            ):
+                return self.send(False, 401, challenge="bearer")
+            if self.command != "POST":
+                return self.send(False, 405)
+            if not slots.acquire(False):
+                return self.send("Busy", 503)
+            try:
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 512000:
+                    return self.send(False, 413)
+                if self.headers.get_content_type() != "application/json":
+                    return self.send(False, 415)
+                result = rpc(json.loads(self.rfile.read(size)), es, search)
+                if result is None:
+                    return self.send(b"", 202)
+                return self.send(result)
+            except ValueError:
+                return self.send(
+                    {
+                        "jsonrpc": "2.0",
+                        "id": None,
+                        "error": {"code": -32700, "message": "Parse error"},
+                    },
+                    400,
+                )
+            finally:
+                slots.release()
         if p == "/health":
             return self.send(True)
         if not hmac.compare_digest(
@@ -209,9 +262,10 @@ class App(BaseHTTPRequestHandler):
                         dict(doc=data, doc_as_upsert=True),
                     )
                     return self.send(ident)
-            elif p in ("/", "/app.js", "/style.css"):
+            elif p in ("/", "/app.js", "/cooking.js", "/style.css"):
                 file, mime = {
                     "/": ("index.html", "text/html"),
+                    "/cooking.js": ("cooking.js", "text/javascript"),
                     "/app.js": ("app.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css"),
                 }[p]
