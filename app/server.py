@@ -1,4 +1,5 @@
 from agent import rpc
+from identity import Identity, attribute
 from pathlib import Path
 import gzip, io, time
 import base64, hashlib, hmac, json, os, re, ssl, threading, urllib.request, uuid
@@ -9,9 +10,6 @@ from imports import mac, clip
 
 ctx = ssl.create_default_context(cafile=os.getenv("CA", "/secret/ca.crt"))
 url = os.getenv("ES", "https://localhost:9200") + "/family-recipes/"
-auth = (
-    "Basic " + base64.b64encode(("family:" + os.environ["PASSWORD"]).encode()).decode()
-)
 slots = threading.BoundedSemaphore(6)
 
 
@@ -44,7 +42,7 @@ def validate(r):
     return r
 
 
-def restore(body):
+def restore(body, user):
     items = (
         json.loads(body)
         if body.lstrip().startswith(b"[")
@@ -52,6 +50,7 @@ def restore(body):
     )
     added = skipped = 0
     for item in items:
+        attribute(item, user, False)
         ident = (
             item.pop("id", None)
             or hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()
@@ -59,7 +58,7 @@ def restore(body):
         try:
             if not isinstance(ident, str) or not re.fullmatch("[a-f0-9]{32,64}", ident):
                 raise ValueError()
-            es("_create/" + ident, validate(item), "PUT")
+            es("_create/" + ident, validate(attribute(item, user, True)), "PUT")
             added += 1
             last, last_kind = ident, item["kind"]
         except HTTPError as e:
@@ -153,14 +152,27 @@ class App(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def send(self, data, status=200, mime="application/json", challenge=False):
+    def redirect(self, location, *cookies):
+        self.send_response(303)
+        self.send_header("Location", location)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Length", "0")
+        for value in cookies:
+            self.send_header("Set-Cookie", value)
+        self.end_headers()
+
+    def send(
+        self, data, status=200, mime="application/json", challenge=False, cookies=()
+    ):
         if not isinstance(data, bytes):
             data = json.dumps(data).encode()
         self.send_response(status)
         if challenge == "bearer":
             self.send_header("WWW-Authenticate", 'Bearer realm="Saffron"')
-        elif challenge:
-            self.send_header("WWW-Authenticate", 'Basic realm="Family cookbook"')
+        for value in cookies:
+            self.send_header("Set-Cookie", value)
+        self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
@@ -218,10 +230,9 @@ class App(BaseHTTPRequestHandler):
                 slots.release()
         if p == "/health":
             return self.send(True)
-        if not hmac.compare_digest(
-            self.headers.get("Authorization", "").encode(), auth.encode()
-        ):
-            return self.send(False, 401, challenge=True)
+        user = self.server.identity.route(self)
+        if user is None:
+            return
         if not slots.acquire(False):
             return self.send("Busy, try again", 503)
         try:
@@ -244,11 +255,14 @@ class App(BaseHTTPRequestHandler):
                         if len(body) > 96000000:
                             raise ValueError()
                 if p == "/import":
-                    return self.send(restore(body))
+                    return self.send(restore(body, user))
                 data = json.loads(body)
                 if p == "/clip":
                     return self.send(clip(data))
-                ident = data.pop("id", None) or uuid.uuid4().hex
+                ident = data.pop("id", None)
+                creating = ident is None
+                if creating:
+                    ident = uuid.uuid4().hex
                 if not re.fullmatch("[a-f0-9]{32,64}", ident):
                     raise ValueError()
                 if p == "/delete":
@@ -256,11 +270,11 @@ class App(BaseHTTPRequestHandler):
                         es("_doc/" + ident + "?refresh=true", method="DELETE")
                     )
                 if p == "/save":
-                    validate(data)
-                    es(
-                        "_update/" + ident + "?refresh=true",
-                        dict(doc=data, doc_as_upsert=True),
-                    )
+                    validate(attribute(data, user, creating))
+                    if creating:
+                        es("_create/" + ident + "?refresh=true", data, "PUT")
+                    else:
+                        es("_update/" + ident + "?refresh=true", dict(doc=data))
                     return self.send(ident)
             elif p in ("/", "/app.js", "/cooking.js", "/style.css"):
                 file, mime = {
@@ -308,4 +322,12 @@ class App(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    ThreadingHTTPServer(("", 8080), App).serve_forever()
+    identity = Identity(
+        os.environ["OIDC_ISSUER"],
+        os.environ["APP_ORIGIN"],
+        os.environ["OIDC_CLIENT_ID"],
+        os.environ["OIDC_CLIENT_SECRET"],
+    )
+    server = ThreadingHTTPServer(("", 8080), App)
+    server.identity = identity
+    server.serve_forever()

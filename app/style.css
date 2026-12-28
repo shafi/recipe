@@ -390,3 +390,46 @@ p {
     border: 0;
   }
 }
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#profile {
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  background: var(--ink);
+  color: white;
+}
+.byline {
+  display: block;
+  color: var(--muted);
+  font-size: 14px;
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 425px) {
+  header {
+    gap: 4px;
+  }
+  .account {
+    gap: 5px;
+  }
+  #tools {
+    font-size: 13px;
+    padding: 10px 7px;
+  }
+  .brand {
+    font-size: 23px;
+    gap: 4px;
+  }
+  .brand svg {
+    width: 30px;
+  }
+  #profile {
+    width: 36px;
+    height: 36px;
+  }
+}

@@ -69,7 +69,7 @@ tools = [
 
 
 def public(r):
-    result = {k: v for k, v in r.items() if k in fields or k == "id"}
+    result = {k: v for k, v in r.items() if k in fields or k in ("id", "addedBy")}
     result.update(tags=r.get("labels", ""), categories=r.get("tags", ""))
     return result
 
@@ -129,7 +129,11 @@ def call(name, args, es, search):
         )
     else:
         ident = uuid.uuid4().hex
-        es("_create/" + ident + "?refresh=true", dict(data, kind="recipe"), "PUT")
+        es(
+            "_create/" + ident + "?refresh=true",
+            dict(data, kind="recipe", addedBy="MCP agent", addedById="service:mcp"),
+            "PUT",
+        )
     return {"id": ident}
 
 

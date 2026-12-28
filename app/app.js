@@ -17,6 +17,7 @@ const dialog = $("dialog"),
   panel = $("article"),
   search = $("[type=search]"),
   content = $("#content");
+let viewer;
 let rows = [],
   tab = "recipe",
   favorites = false,
@@ -123,11 +124,14 @@ dialog.onclose = () => {
   lock?.release();
 };
 let lock;
+function byline(r) {
+  return r.addedBy ? "Added by " + r.addedBy : "Creator unknown";
+}
 function card(r) {
   return `<div class="card"><button class="open" data-action="show" data-id="${r.id}">
     ${r.hasPhoto ? `<img loading="lazy" class="picture" src="/photo/${r.id}" alt="">` : `<span class="picture placeholder">${esc(r.title[0])}</span>`}
     <span class="copy"><span class="tag">${esc(tags(r)[0] || "Recipe")}</span><span class="title">${esc(r.title)}</span>
-    <span class="meta">${esc([r.time, r.servings && "Serves " + r.servings, r.rating && "★ " + r.rating].filter(Boolean).join("  ·  ") || "View recipe")}</span></span></button>
+    <span class="meta">${esc([r.time, r.servings && "Serves " + r.servings, r.rating && "★ " + r.rating].filter(Boolean).join("  ·  ") || "View recipe")}</span><small class="byline">${esc(byline(r))}</small></span></button>
     ${btn("favorite", r.favorite ? "♥" : "♡", r.id, "heart")}</div>`;
 }
 async function reload() {
@@ -298,7 +302,8 @@ async function save(r) {
 function edit(r = {}) {
   form(
     r.id ? "Edit recipe" : "New recipe",
-    (!r.title ? btn("web", "Import from a website") : "") +
+    `<p class="byline">${esc(r.id ? byline(r) : "Adding as " + viewer.name)}</p>` +
+      (!r.title ? btn("web", "Import from a website") : "") +
       field("title", "Recipe name", r.title, "text", "required") +
       field("tags", "Categories · comma separated", r.tags) +
       field(
@@ -395,7 +400,7 @@ function show(r) {
   current = r;
   scale = 1;
   anchor = -1;
-  modal(`<h2>${esc(r.title)}</h2><p class="meta">${esc([r.tags, r.time, ...labels(r).map((t) => "#" + t)].filter(Boolean).join(" · "))}</p>
+  modal(`<h2>${esc(r.title)}</h2><p class="byline">${esc(byline(r))}</p><p class="meta">${esc([r.tags, r.time, ...labels(r).map((t) => "#" + t)].filter(Boolean).join(" · "))}</p>
  ${r.hasPhoto ? `<img class="picture" src="/photo/${r.id}" alt="">` : ""}
  <div class="row">${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
  <h3>Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
@@ -454,7 +459,7 @@ function portions(delta) {
 }
 $("#tools").onclick = () =>
   modal(`<h2>Import & export</h2>${btn("web", "From a website")}
-  <h3>MacGourmet or backup</h3><p>Choose a MacGourmet property list export or Saffron JSON backup. Existing IDs are skipped. Limit 96 MB per file.</p>
+  <h3>MacGourmet or backup</h3><small>Importing as ${esc(viewer.name)}</small><p>Choose a MacGourmet property list export or Saffron JSON backup. Existing IDs are skipped. Limit 96 MB per file.</p>
   <input type="file" id="file"><p>${btn("import", "Import file", "", "primary")}</p><a class="btn" href="/backup" download="saffron.json">Download full backup</a>`);
 let countdown;
 function timer() {
@@ -620,6 +625,10 @@ document.addEventListener("click", async (e) => {
     case "timer":
       timer();
       break;
+    case "logout":
+      await api("logout", {});
+      location.replace("/signed-out");
+      break;
     case "tools":
       $("#tools").click();
       break;
@@ -658,4 +667,19 @@ document.addEventListener("click", async (e) => {
     }
   }
 });
-reload();
+
+$("#profile").onclick = () =>
+  modal(
+    `<h2>Your account</h2><p>Signed in as <strong>${esc(viewer.name)}</strong> through Keycloak.</p>${btn("logout", "Sign out of Saffron")}`,
+  );
+async function start() {
+  viewer = await api("me");
+  $("#profile").textContent = Array.from(viewer.name)[0].toUpperCase();
+  $("#profile").title = viewer.name;
+  $("#profile").disabled = false;
+  await reload();
+}
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
+start();
