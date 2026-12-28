@@ -222,7 +222,7 @@ class Identity:
                 return h.redirect("/login")
             return h.send("Sign in again", 401)
         if path == "/me":
-            return h.send({"name": user["name"]})
+            return h.send({"name": user["name"], "subject": user["subject"]})
         return user
 
 

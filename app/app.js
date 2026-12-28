@@ -53,6 +53,9 @@ const labels = (r) =>
     .filter(Boolean);
 let tagFilter = new Set();
 let tagCounts = new Map(),
+  creatorCounts = new Map(),
+  creatorNames = new Map(),
+  creator = "",
   categoryCounts = new Map(),
   category = "";
 const find = (id) => rows.find((r) => r.id === id);
@@ -134,6 +137,10 @@ dialog.onclose = () => {
   lock?.release();
 };
 let lock;
+function creatorKey(r) {
+  if (r.addedById) return "id:" + r.addedById;
+  return r.addedBy ? "name:" + r.addedBy : "unknown";
+}
 function byline(r) {
   return r.addedBy ? "Added by " + r.addedBy : "Creator unknown";
 }
@@ -148,7 +155,17 @@ async function reload() {
   rows = await api("list?");
   tagCounts = new Map();
   categoryCounts = new Map();
+  creatorCounts = new Map();
+  creatorNames = new Map();
   for (const recipe of recipes()) {
+    const key = creatorKey(recipe);
+    creatorCounts.set(key, (creatorCounts.get(key) || 0) + 1);
+    creatorNames.set(
+      key,
+      key === "id:" + viewer.subject
+        ? viewer.name + " (you)"
+        : recipe.addedBy || "Creator unknown",
+    );
     for (const cat of new Set(tags(recipe)))
       categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
     for (const tag of new Set(labels(recipe))) {
@@ -156,6 +173,14 @@ async function reload() {
     }
   }
   for (const tag of tagFilter) if (!tagCounts.has(tag)) tagFilter.delete(tag);
+  const seenNames = new Map();
+  for (const key of [...creatorNames.keys()].sort()) {
+    const name = creatorNames.get(key);
+    const n = (seenNames.get(name) || 0) + 1;
+    seenNames.set(name, n);
+    if (n > 1) creatorNames.set(key, name + " (" + n + ")");
+  }
+  if (!creatorCounts.has(creator)) creator = "";
   if (!categoryCounts.has(category)) category = "";
   await filter();
 }
@@ -165,43 +190,34 @@ async function filter() {
     ? new Set((await api("list?" + encodeURIComponent(q))).map((r) => r.id))
     : null;
   if (search.value.trim() !== q) return;
-  if (result)
-    for (const r of recipes()) {
-      const text = [r.title, r.tags, r.labels, r.ingredients, r.steps, r.notes]
-        .join(" ")
-        .toLowerCase();
-      if (
-        q
-          .toLowerCase()
-          .split(/\s+/)
-          .every((t) => text.includes(t))
-      )
-        result.add(r.id);
-    }
+  if (result) for (const id of localMatches(q)) result.add(id);
   matches = result;
   render();
   if (tagDialog.open) updateTagPreview();
 }
+function localMatches(query) {
+  const terms = query.toLowerCase().split(/\s+/);
+  return recipes()
+    .filter((r) => {
+      const haystack = [
+        r.title,
+        r.tags,
+        r.labels,
+        r.ingredients,
+        r.steps,
+        r.notes,
+        r.addedBy,
+        creatorNames.get(creatorKey(r)),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return terms.every((t) => haystack.includes(t));
+    })
+    .map((r) => r.id);
+}
 search.oninput = () => {
   clearTimeout(debounce);
-  const terms = search.value.trim().toLowerCase().split(/\s+/);
-  matches = new Set(
-    recipes()
-      .filter((r) => {
-        const haystack = [
-          r.title,
-          r.tags,
-          r.labels,
-          r.ingredients,
-          r.steps,
-          r.notes,
-        ]
-          .join(" ")
-          .toLowerCase();
-        return terms.every((t) => haystack.includes(t));
-      })
-      .map((r) => r.id),
-  );
+  matches = new Set(localMatches(search.value.trim()));
   render();
   debounce = setTimeout(filter, 140);
 };
@@ -210,12 +226,13 @@ $("#favorites").onclick = () => {
   favorites = !favorites;
   render();
 };
-function matchingRecipes(selected, cat = category) {
+function matchingRecipes(selected, cat = category, author = creator) {
   const required = [...selected];
   return recipes().filter((r) => {
     if (
       (matches && !matches.has(r.id)) ||
       (favorites && !r.favorite) ||
+      (author && creatorKey(r) !== author) ||
       (cat && !tags(r).includes(cat))
     )
       return false;
@@ -229,33 +246,39 @@ const tagSort = new Intl.Collator(undefined, { numeric: true });
 const tagDialog = $("#tagDialog"),
   tagChoices = $("#tagChoices"),
   tagQuery = $("#tagQuery");
-let draftTags, draftCategory;
+let draftTags, draftCategory, draftCreator;
 function updateTagPreview() {
-  const count = matchingRecipes(draftTags, draftCategory).length;
+  const count = matchingRecipes(draftTags, draftCategory, draftCreator).length;
   $("#applyTags").textContent = "Show " + recipeCount(count);
   $("#resetTags").disabled =
-    !draftTags.size && !draftCategory && !tagQuery.value;
+    !draftTags.size && !draftCategory && !draftCreator && !tagQuery.value;
 }
 function showTagChoices() {
   const q = tagQuery.value.trim().toLowerCase().replace(/^#/, "");
-  function options(counts, isCategory) {
+  function options(counts, name, selection) {
     const selected = (t) =>
-      isCategory ? draftCategory === t : draftTags.has(t);
+      name === "tags" ? selection.has(t) : selection === t;
+    const label = (t) => (name === "creator" ? creatorNames.get(t) : t);
     return [...counts.keys()]
-      .filter((t) => t.toLowerCase().includes(q))
+      .filter((t) => label(t).toLowerCase().includes(q))
       .sort(
         (a, b) =>
-          Number(selected(b)) - Number(selected(a)) || tagSort.compare(a, b),
+          Number(selected(b)) - Number(selected(a)) ||
+          tagSort.compare(label(a), label(b)),
       )
       .map(
         (t) =>
-          `<label><input type="${isCategory ? "radio" : "checkbox"}" name="${isCategory ? "category" : "tags"}" value="${esc(t)}" ${selected(t) ? "checked" : ""}><span>${esc(t)}</span><small>${counts.get(t)}</small></label>`,
+          `<label><input type="${name === "tags" ? "checkbox" : "radio"}" name="${name}" value="${esc(t)}" ${selected(t) ? "checked" : ""}><span>${esc(label(t))}</span><small>${counts.get(t)}</small></label>`,
       )
       .join("");
   }
-  const categories = options(categoryCounts, true),
-    choices = options(tagCounts, false);
-  tagChoices.innerHTML = `<details open><summary>Categories</summary>
+  const categories = options(categoryCounts, "category", draftCategory),
+    creators = options(creatorCounts, "creator", draftCreator),
+    choices = options(tagCounts, "tags", draftTags);
+  tagChoices.innerHTML = `<details open><summary>Added by</summary>
+    <label><input type="radio" name="creator" value="" ${!draftCreator ? "checked" : ""}><span>Everyone</span><small>${recipes().length}</small></label>
+    ${creators || '<p class="meta">No matching creators.</p>'}</details>
+    <details open><summary>Categories</summary>
     <label><input type="radio" name="category" value="" ${!draftCategory ? "checked" : ""}><span>All categories</span><small>${recipes().length}</small></label>
     ${categories || '<p class="meta">No matching categories.</p>'}</details>
     <details open><summary>Tags</summary>
@@ -265,6 +288,7 @@ function showTagChoices() {
   updateTagPreview();
 }
 $("#pickTags").onclick = () => {
+  draftCreator = creator;
   draftCategory = category;
   draftTags = new Set(tagFilter);
   tagQuery.value = "";
@@ -281,13 +305,15 @@ tagDialog.onclick = (e) => {
 };
 tagQuery.oninput = showTagChoices;
 tagChoices.onchange = ({ target }) => {
-  if (target.name === "category") draftCategory = target.value;
+  if (target.name === "creator") draftCreator = target.value;
+  else if (target.name === "category") draftCategory = target.value;
   else if (target.checked) draftTags.add(target.value);
   else draftTags.delete(target.value);
   updateTagPreview();
 };
 $("#cancelTags").onclick = () => tagDialog.close();
 $("#resetTags").onclick = () => {
+  draftCreator = "";
   draftCategory = "";
   draftTags.clear();
   tagQuery.value = "";
@@ -295,6 +321,7 @@ $("#resetTags").onclick = () => {
 };
 $("#tagForm").onsubmit = (e) => {
   e.preventDefault();
+  creator = draftCreator;
   category = draftCategory;
   tagFilter = draftTags;
   tagDialog.close();
@@ -306,6 +333,7 @@ $("#clearFilters").onclick = () => {
   search.value = "";
   matches = null;
   favorites = false;
+  creator = "";
   category = "";
   render();
   search.focus();
@@ -326,18 +354,33 @@ function render() {
     }[tab];
   $("#favorites").classList.toggle("active", favorites);
   $("#favorites").setAttribute("aria-pressed", favorites);
-  const count = tagFilter.size + Number(Boolean(category));
+  const count =
+    tagFilter.size + Number(Boolean(category)) + Number(Boolean(creator));
   $("#pickTags").classList.toggle("active", count > 0);
   $("#tagCount").hidden = !count;
   $("#tagCount").textContent = count;
   $("#tagbar").hidden =
     tab !== "recipe" ||
-    !(tagFilter.size || favorites || search.value.trim() || category);
+    !(
+      tagFilter.size ||
+      favorites ||
+      search.value.trim() ||
+      category ||
+      creator
+    );
   let list = rows.filter((r) => r.kind === tab);
   if (tab === "recipe") {
     list = matchingRecipes(tagFilter);
     $("#resultCount").textContent = recipeCount(list.length);
     $("#selectedTags").innerHTML =
+      (creator
+        ? btn(
+            "removeCreator",
+            (creator === "unknown"
+              ? "Creator unknown"
+              : "By " + creatorNames.get(creator)) + " ×",
+          )
+        : "") +
       (category ? btn("removeCategory", category + " ×") : "") +
       [...tagFilter].map((t) => btn("tag", "#" + t + " ×", t)).join("");
     content.innerHTML = list.length
@@ -463,6 +506,7 @@ function edit(r = {}) {
       }
       search.value = "";
       favorites = false;
+      creator = "";
       category = "";
       const id = await save({ ...r, ...data, kind: "recipe" });
       show(find(id));
@@ -708,6 +752,10 @@ document.addEventListener("click", async (e) => {
     case "step":
       el.classList.toggle("done");
       break;
+    case "removeCreator":
+      creator = "";
+      render();
+      break;
     case "removeCategory":
       category = "";
       render();
@@ -868,6 +916,7 @@ document.addEventListener("click", async (e) => {
         tagFilter.clear();
         search.value = "";
         favorites = false;
+        creator = "";
         category = "";
         await reload();
         message(result.added + " added · " + result.skipped + " skipped");
