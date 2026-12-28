@@ -34,6 +34,11 @@ fields = {
         "type": "boolean",
         "description": "Personal token only. Set your own favorite status.",
     },
+    "photoSourceUrl": {
+        "type": "string",
+        "maxLength": 2048,
+        "description": "Public https link to a JPEG, PNG or WebP image of up to 10 MB, such as the photo on the recipe's web page. The server downloads it, resizes it to 960px and saves it as JPEG without metadata. Check hasPhoto in the result.",
+    },
     "photo": {
         "type": "string",
         "maxLength": 480000,
@@ -53,8 +58,13 @@ def picture(value):
         raise Invalid("Photo is not valid base64.")
     if not raw.startswith(signatures[match[1]]):
         raise Invalid("Photo contents do not match its image type.")
+    return process(raw, [match[1].upper()])
+
+
+def process(raw, formats):
+    """Re-encode image bytes as an upright JPEG of at most 960px without metadata."""
     try:
-        with Image.open(io.BytesIO(raw), formats=[match[1].upper()]) as img:
+        with Image.open(io.BytesIO(raw), formats=formats) as img:
             if img.width * img.height > 40_000_000:
                 raise Invalid("Photo has too many pixels.")
             img = ImageOps.exif_transpose(img)
@@ -109,13 +119,13 @@ tools = [
     ),
     tool(
         "add_recipe",
-        "Save a new recipe. Check for duplicates first. Returns photoUrl, a link where the user can add a picture in the app. Share it rather than sending image data.",
+        "Save a new recipe. Check for duplicates first. To attach a picture from the web, pass photoSourceUrl. Returns hasPhoto, and photoUrl, a link where the user can add a picture in the app. Never send image data you can only see.",
         fields,
         ["title", "ingredients", "steps"],
     ),
     tool(
         "update_recipe",
-        "Change only supplied fields on an existing recipe. Tags replace the tag list. Returns photoUrl, a link where the user can add or replace the picture in the app.",
+        "Change only supplied fields on an existing recipe. Tags replace the tag list. photoSourceUrl replaces the picture from a public link. Returns hasPhoto, and photoUrl, a link where the user can add or replace the picture in the app.",
         {"id": identifier, **fields},
         ["id"],
     ),
@@ -123,8 +133,10 @@ tools = [
 
 
 if __package__:
+    from . import fetch
     from .ranking import Invalid
 else:
+    import fetch
     from ranking import Invalid
 
 score = {"type": "number", "minimum": 1, "maximum": 10}
@@ -289,6 +301,10 @@ def call(name, args, es, search, actor=None, social=None):
         typ = spec["properties"][k]
         if type(v) is not {"string": str, "integer": int, "boolean": bool}[typ["type"]]:
             raise ValueError()
+        if k == "photoSourceUrl":
+            if not v.strip() or len(v) > typ["maxLength"]:
+                raise Invalid("Photo link must be a non-empty https URL.")
+            continue
         if k == "photo":
             if len(v) > typ["maxLength"]:
                 raise Invalid("Photo is too large. Resize to at most 960px.")
@@ -326,6 +342,11 @@ def call(name, args, es, search, actor=None, social=None):
             raise ValueError()
         if name == "get_recipe":
             return public(dict(record["_source"], id=ident), actor)
+    if "photoSourceUrl" in data:
+        if "photo" in data:
+            raise Invalid("Send photo or photoSourceUrl, not both.")
+        raw = fetch.download(data.pop("photoSourceUrl"))
+        data["photo"] = process(raw, ["JPEG", "PNG", "WEBP"])
     if not ident and data.get("photo") == "":
         del data["photo"]
     if not data:
@@ -339,6 +360,10 @@ def call(name, args, es, search, actor=None, social=None):
         data["labels"] = data.pop("tags")
     if "categories" in data:
         data["tags"] = data.pop("categories")
+    if "photo" in data:
+        saved = bool(data["photo"])
+    else:
+        saved = bool(ident and record["_source"].get("photo"))
     if ident:
         es(
             f"_update/{ident}?refresh=true&if_seq_no={record['_seq_no']}&if_primary_term={record['_primary_term']}",
@@ -357,7 +382,7 @@ def call(name, args, es, search, actor=None, social=None):
             "PUT",
         )
     origin = os.getenv("APP_ORIGIN", "https://recipes.shafi.org")
-    return {"id": ident, "photoUrl": origin + "/?photo=" + ident}
+    return {"id": ident, "photoUrl": origin + "/?photo=" + ident, "hasPhoto": saved}
 
 
 def rpc(req, es, search, actor=None, social=None):

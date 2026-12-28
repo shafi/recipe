@@ -123,4 +123,4 @@ class AgentTest(TestCase):
             self.assertEqual(result["photoUrl"], "https://example.test/?photo=" + result["id"])
             record = {"_source": {"kind": "recipe"}, "_seq_no": 1, "_primary_term": 1}
             result = call("update_recipe", dict(id="a" * 32, title="Stew"), Mock(return_value=record), None)
-            self.assertEqual(result, {"id": "a" * 32, "photoUrl": "https://example.test/?photo=" + "a" * 32})
+            self.assertEqual(result, {"id": "a" * 32, "photoUrl": "https://example.test/?photo=" + "a" * 32, "hasPhoto": False})
