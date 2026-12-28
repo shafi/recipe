@@ -22,7 +22,7 @@ Install `pip install -r app/requirements.txt` and run `python3 -m unittest disco
 
 ## Cooking and searching
 
-Categories and tags have separate comma-separated fields. Tap a tag to filter. Search updates locally on each keystroke and adds Elasticsearch matches. Existing installations must add a text mapping for the new `labels` field.
+Categories and tags have separate comma-separated fields. Open Tags to search and combine tags. Only recipes matching all selected tags are shown. Remove individual filters or use Clear all to reset the search. Search updates locally on each keystroke and adds Elasticsearch matches. Existing installations must add a text mapping for the new `labels` field.
 
 Tap a quantity to set the batch size, e.g. change 1 lb chicken to 2 lb or 32 oz. A number alone uses the displayed unit. Switch between original units, metric and US customary. Mass and volume stay separate. These adjustments carry over into groceries and leave the saved recipe intact.
 

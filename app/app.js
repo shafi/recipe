@@ -50,7 +50,8 @@ const labels = (r) =>
   tags({ tags: r.labels })
     .map((t) => t.replace(/^#+/, "").trim().toLowerCase())
     .filter(Boolean);
-let tagFilter = "";
+let tagFilter = new Set();
+let tagCounts = new Map();
 const find = (id) => rows.find((r) => r.id === id);
 const recipes = () =>
   rows
@@ -137,6 +138,13 @@ function card(r) {
 }
 async function reload() {
   rows = await api("list?");
+  tagCounts = new Map();
+  for (const recipe of recipes()) {
+    for (const tag of new Set(labels(recipe))) {
+      tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
+    }
+  }
+  for (const tag of tagFilter) if (!tagCounts.has(tag)) tagFilter.delete(tag);
   const sel = $("#category"),
     previous = sel.value;
   sel.innerHTML =
@@ -170,6 +178,7 @@ async function filter() {
     }
   matches = result;
   render();
+  if (tagDialog.open) updateTagPreview();
 }
 search.oninput = () => {
   clearTimeout(debounce);
@@ -199,6 +208,85 @@ $("#favorites").onclick = () => {
   favorites = !favorites;
   render();
 };
+function matchingRecipes(selected) {
+  const cat = $("#category").value;
+  const required = [...selected];
+  return recipes().filter((r) => {
+    if (
+      (matches && !matches.has(r.id)) ||
+      (favorites && !r.favorite) ||
+      (cat && !tags(r).includes(cat))
+    )
+      return false;
+    if (!required.length) return true;
+    const available = labels(r);
+    return required.every((tag) => available.includes(tag));
+  });
+}
+const recipeCount = (n) => n + " recipe" + (n === 1 ? "" : "s");
+const tagSort = new Intl.Collator(undefined, { numeric: true });
+const tagDialog = $("#tagDialog"),
+  tagChoices = $("#tagChoices"),
+  tagQuery = $("#tagQuery");
+let draftTags;
+function updateTagPreview() {
+  const count = matchingRecipes(draftTags).length;
+  $("#applyTags").textContent = "Show " + recipeCount(count);
+  $("#resetTags").disabled = !draftTags.size;
+}
+function showTagChoices() {
+  const q = tagQuery.value.trim().toLowerCase().replace(/^#/, "");
+  const items = [...tagCounts.keys()]
+    .filter((t) => t.includes(q))
+    .sort(
+      (a, b) =>
+        Number(draftTags.has(b)) - Number(draftTags.has(a)) ||
+        tagSort.compare(a, b),
+    );
+  tagChoices.innerHTML =
+    items
+      .map(
+        (t) =>
+          `<label><input type="checkbox" value="${esc(t)}" ${draftTags.has(t) ? "checked" : ""}><span>${esc(t)}</span><small>${tagCounts.get(t)}</small></label>`,
+      )
+      .join("") || "<p>No matching tags.</p>";
+  tagChoices.scrollTop = 0;
+  updateTagPreview();
+}
+$("#pickTags").onclick = () => {
+  draftTags = new Set(tagFilter);
+  tagQuery.value = "";
+  showTagChoices();
+  tagDialog.showModal();
+};
+tagQuery.oninput = showTagChoices;
+tagChoices.onchange = ({ target }) => {
+  if (target.checked) draftTags.add(target.value);
+  else draftTags.delete(target.value);
+  updateTagPreview();
+};
+$("#cancelTags").onclick = () => tagDialog.close();
+$("#resetTags").onclick = () => {
+  draftTags.clear();
+  tagQuery.value = "";
+  showTagChoices();
+};
+$("#tagForm").onsubmit = (e) => {
+  e.preventDefault();
+  tagFilter = draftTags;
+  tagDialog.close();
+  render();
+};
+$("#clearFilters").onclick = () => {
+  clearTimeout(debounce);
+  tagFilter.clear();
+  search.value = "";
+  matches = null;
+  favorites = false;
+  $("#category").value = "";
+  render();
+  search.focus();
+};
 function render() {
   $("nav").innerHTML = Object.entries(tabs)
     .map(([k, v]) => btn("tab", v, k, k === tab ? "active" : ""))
@@ -214,24 +302,26 @@ function render() {
       pantry: "Add item",
     }[tab];
   $("#favorites").classList.toggle("active", favorites);
-  const allTags = [...new Set(recipes().flatMap(labels))].sort();
-  if (!allTags.includes(tagFilter)) tagFilter = "";
-  $("#tagbar").innerHTML =
-    tab === "recipe"
-      ? allTags
-          .map((t) => btn("tag", "#" + t, t, tagFilter === t ? "active" : ""))
-          .join("")
-      : "";
+  $("#favorites").setAttribute("aria-pressed", favorites);
+  $("#pickTags").hidden = !tagCounts.size;
+  $("#pickTags").classList.toggle("active", tagFilter.size > 0);
+  $("#tagCount").hidden = !tagFilter.size;
+  $("#tagCount").textContent = tagFilter.size;
+  $("#tagbar").hidden =
+    tab !== "recipe" ||
+    !(
+      tagFilter.size ||
+      favorites ||
+      search.value.trim() ||
+      $("#category").value
+    );
   let list = rows.filter((r) => r.kind === tab);
   if (tab === "recipe") {
-    let cat = $("#category").value;
-    list = recipes().filter(
-      (r) =>
-        (!matches || matches.has(r.id)) &&
-        (!tagFilter || labels(r).includes(tagFilter)) &&
-        (!favorites || r.favorite) &&
-        (!cat || tags(r).includes(cat)),
-    );
+    list = matchingRecipes(tagFilter);
+    $("#resultCount").textContent = recipeCount(list.length);
+    $("#selectedTags").innerHTML = [...tagFilter]
+      .map((t) => btn("tag", "#" + t + " ×", t))
+      .join("");
     content.innerHTML = list.length
       ? `<div class="grid">${list.map(card).join("")}</div>`
       : recipes().length
@@ -282,7 +372,7 @@ function form(title, html, submit) {
   modal(
     `<h2>${esc(title)}</h2><form>${html}<br><button class="primary">Save</button></form>`,
   );
-  const f = $("form");
+  const f = panel.querySelector("form");
   f.onsubmit = async (e) => {
     e.preventDefault();
     const b = f.querySelector(".primary");
@@ -340,7 +430,7 @@ function edit(r = {}) {
       const file = data.photo;
       delete data.photo;
       data.labels = [...new Set(labels(data))].join(", ");
-      tagFilter = "";
+      tagFilter.clear();
       if (file.size) {
         let img = await createImageBitmap(file);
         let c = document.createElement("canvas"),
@@ -524,7 +614,7 @@ document.addEventListener("click", async (e) => {
       el.classList.toggle("done");
       break;
     case "tag":
-      tagFilter = tagFilter === id ? "" : id;
+      tagFilter.delete(id);
       render();
       break;
     case "reset":
@@ -673,7 +763,7 @@ document.addEventListener("click", async (e) => {
         ),
         async (d) => edit(await api("clip", d.url)),
       );
-      $("form .primary").textContent = "Preview recipe";
+      panel.querySelector("form .primary").textContent = "Preview recipe";
       break;
     case "import": {
       const file = $("#file").files[0];
@@ -684,6 +774,7 @@ document.addEventListener("click", async (e) => {
         const result = await api("import", file);
         dialog.close();
         tab = "recipe";
+        tagFilter.clear();
         search.value = "";
         favorites = false;
         $("#category").value = "";

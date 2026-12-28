@@ -61,17 +61,67 @@
       <div id="filters">
         <input
           type="search"
-          placeholder="Search recipes, ingredients, or notes"
+          placeholder="Search your cookbook"
           aria-label="Search recipes"
-        /><select aria-label="Category" id="category"></select
-        ><button id="favorites">♡ Favorites</button>
+        /><select aria-label="Category" id="category"></select>
+        <button
+          id="pickTags"
+          aria-haspopup="dialog"
+          aria-controls="tagDialog"
+          hidden
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            aria-hidden="true"
+          >
+            <path d="M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9Z" />
+            <circle cx="8" cy="8" r="1.3" />
+          </svg>
+          Tags <span id="tagCount" hidden></span>
+        </button>
+        <button id="favorites" aria-label="Favorites" title="Favorites">
+          <span aria-hidden="true">♡</span
+          ><span class="favoriteText"> Favorites</span>
+        </button>
       </div>
-      <div id="tagbar" class="row"></div>
+      <div id="tagbar" hidden>
+        <small id="resultCount" aria-live="polite"></small>
+        <div id="selectedTags"></div>
+        <button id="clearFilters">Clear all</button>
+      </div>
       <section id="content">Opening your cookbook…</section>
     </main>
     <dialog>
       <button aria-label="Close" id="close">×</button>
       <article></article>
+    </dialog>
+    <dialog id="tagDialog" aria-labelledby="tagHeading">
+      <form id="tagForm">
+        <div class="between">
+          <h2 id="tagHeading">Filter by tags</h2>
+          <button type="button" id="cancelTags" aria-label="Close tag picker">
+            ×
+          </button>
+        </div>
+        <input
+          type="search"
+          id="tagQuery"
+          placeholder="Find a tag"
+          aria-label="Find a tag"
+          autofocus
+        />
+        <small>Recipes must match all selected tags.</small>
+        <div id="tagChoices"></div>
+        <div class="between">
+          <button type="button" id="resetTags">Clear tags</button>
+          <button class="primary" id="applyTags">Show recipes</button>
+        </div>
+      </form>
     </dialog>
     <button id="timer" hidden></button>
     <div role="status" hidden></div>

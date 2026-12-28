@@ -370,14 +370,161 @@ p {
 .welcome .row {
   justify-content: center;
 }
-#tagbar:not(:empty) {
-  margin: -8px 0 24px;
+#category {
+  max-width: 24%;
+  text-overflow: ellipsis;
+}
+#pickTags,
+#tagbar,
+#selectedTags {
+  display: flex;
+  align-items: center;
   gap: 8px;
 }
-#tagbar button {
+#tagCount {
+  font-size: 13px;
+  border: 1px solid currentColor;
+  min-width: 22px;
+  border-radius: 20px;
+  padding-inline: 4px;
+}
+#tagbar {
+  margin: -14px 0 22px;
+  gap: 12px;
+}
+#selectedTags {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 3px;
+}
+#selectedTags button {
   border-radius: 24px;
   padding: 7px 14px;
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex: none;
+}
+#clearFilters,
+#resetTags,
+#cancelTags {
+  background: transparent;
+  border: 0;
+  padding: 9px 4px;
+}
+#clearFilters,
+#resetTags {
+  color: var(--red);
+}
+#clearFilters:hover,
+#resetTags:hover {
+  text-decoration: underline;
+}
+#resetTags:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#tagDialog {
+  width: min(460px, 94vw);
+}
+#tagForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: min(620px, 88dvh);
+  padding: 22px;
+}
+#tagForm h2 {
+  margin: 0;
+  font-size: 29px;
+  padding: 0;
+}
+#cancelTags {
+  font-size: 26px;
+  line-height: 1;
+  width: 42px;
+}
+#tagQuery {
+  width: 100%;
+  flex: none;
+}
+#tagChoices {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+}
+#tagChoices label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  padding: 11px 6px;
+  border-radius: 8px;
+}
+#tagChoices label:hover,
+#tagChoices label:has(:checked) {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+#tagChoices span {
+  flex: 1;
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+#tagChoices small {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 970px) {
+  #category {
+    max-width: none;
+    width: 0;
+  }
+  #tagbar {
+    margin-top: -10px;
+    gap: 7px;
+  }
+}
+@media (max-width: 520px) {
+  .favoriteText {
+    display: none;
+  }
+  #favorites {
+    width: 46px;
+    font-size: 23px;
+    padding: 4px;
+    line-height: 36px;
+  }
+  #tagForm {
+    padding: 16px;
+    gap: 9px;
+  }
+  #tagForm .between {
+    gap: 4px;
+  }
+  #pickTags {
+    gap: 5px;
+    padding-inline: 9px;
+  }
+  #filters {
+    gap: 7px;
+  }
+  #category {
+    padding-inline: 7px;
+  }
+}
+@media (max-width: 350px) {
+  #pickTags svg {
+    display: none;
+  }
+}
+@media print {
+  #tagbar,
+  #filters {
+    display: none;
+  }
 }
 #ingredients button {
   flex: none;
