@@ -1176,7 +1176,7 @@ async function tokenPage() {
 
 $("#profile").onclick = () =>
   modal(
-    `<h2>Your account</h2><p>Signed in as <strong>${esc(viewer.name)}</strong> through Keycloak.</p><div class="row">${btn("tokens", "Personal MCP tokens", "", "primary")}${btn("feedback", "Send feedback")}${btn("logout", "Sign out of Saffron")}</div>`,
+    `<h2>Your account</h2><p>Signed in as <strong>${esc(viewer.name)}</strong> through Keycloak.</p><div class="row"><button type="button" class="primary" data-social="stats">My cooking stats</button>${btn("tokens", "Personal MCP tokens")}${btn("feedback", "Send feedback")}${btn("logout", "Sign out of Saffron")}</div>`,
   );
 async function start() {
   viewer = await api("me");
