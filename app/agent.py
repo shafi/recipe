@@ -1,6 +1,6 @@
 """Stateless JSON-RPC for MCP clients using Streamable HTTP."""
 
-import json, re, uuid
+import base64, binascii, json, re, uuid
 
 if __package__:
     from .favorites import preference, visible
@@ -32,7 +32,26 @@ fields = {
         "type": "boolean",
         "description": "Personal token only. Set your own favorite status.",
     },
+    "photo": {
+        "type": "string",
+        "maxLength": 480000,
+        "description": "Optional base64 data URL, data:image/jpeg;base64,... or data:image/png;base64,... Resize to at most 960px and keep under about 350 KB. On update, an empty string removes the photo.",
+    },
 }
+signatures = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n"}
+
+
+def picture(value):
+    match = re.fullmatch(r"data:image/(jpeg|png);base64,([A-Za-z0-9+/]+={0,2})", value)
+    if not match:
+        raise Invalid("Photo must be a JPEG or PNG base64 data URL.")
+    try:
+        raw = base64.b64decode(match[2], validate=True)
+    except binascii.Error:
+        raise Invalid("Photo is not valid base64.")
+    if not raw.startswith(signatures[match[1]]):
+        raise Invalid("Photo contents do not match its image type.")
+    return value
 
 
 def tool(name, description, props, required, read=False):
@@ -70,13 +89,13 @@ tools = [
     ),
     tool(
         "add_recipe",
-        "Save a new recipe. Check for duplicates first.",
+        "Save a new recipe. Check for duplicates first. Optionally attach a photo.",
         fields,
         ["title", "ingredients", "steps"],
     ),
     tool(
         "update_recipe",
-        "Change only supplied fields on an existing recipe. Tags replace the tag list.",
+        "Change only supplied fields on an existing recipe. Tags replace the tag list. A photo replaces the current one.",
         {"id": identifier, **fields},
         ["id"],
     ),
@@ -190,7 +209,13 @@ tools.extend(social_tools)
 
 def public(r, actor=None):
     r = visible(r, actor)
-    result = {k: v for k, v in r.items() if k in fields or k in ("id", "addedBy")}
+    result = {
+        k: v
+        for k, v in r.items()
+        if k in fields and k != "photo" or k in ("id", "addedBy")
+    }
+    if "photo" in r:
+        result["hasPhoto"] = bool(r["photo"])
     result.update(tags=r.get("labels", ""), categories=r.get("tags", ""))
     return result
 
@@ -229,6 +254,12 @@ def call(name, args, es, search, actor=None, social=None):
         typ = spec["properties"][k]
         if type(v) is not {"string": str, "integer": int, "boolean": bool}[typ["type"]]:
             raise ValueError()
+        if k == "photo":
+            if len(v) > typ["maxLength"]:
+                raise Invalid("Photo is too large. Resize to at most 960px.")
+            if v:
+                picture(v)
+            continue
         if type(v) is str and (
             len(v) > 50000 or k in ("title", "steps", "ingredients") and not v.strip()
         ):
@@ -260,6 +291,8 @@ def call(name, args, es, search, actor=None, social=None):
             raise ValueError()
         if name == "get_recipe":
             return public(dict(record["_source"], id=ident), actor)
+    if not ident and data.get("photo") == "":
+        del data["photo"]
     if not data:
         raise ValueError()
     if "favorite" in data:
