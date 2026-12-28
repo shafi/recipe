@@ -236,7 +236,11 @@ ${mine && l.score ? `<h3>#${l.rank} in ${esc(l.category)}</h3><form id="editScor
     if (id && dialog.open) await openLog(id, focus);
     if (tab === "social") await load(true);
   }
-  const ranges = { all: "All time", year: "This year", 30: "Last 30 days" };
+  const ranges = [
+    ["all", "All time"],
+    ["year", "This year"],
+    ["30", "Last 30 days"],
+  ];
   function bars(title, items, label = (i) => i.label, action) {
     if (!items.some((i) => i.count)) return "";
     const max = Math.max(...items.map((i) => i.count));
@@ -254,7 +258,7 @@ ${mine && l.score ? `<h3>#${l.rank} in ${esc(l.category)}</h3><form id="editScor
         : range === "30"
           ? { from: date(-29), to: date() }
           : {};
-    const tabs = `<div class="row">${Object.entries(ranges)
+    const tabs = `<div class="row">${ranges
       .map(([k, v]) => button(v, "stats", k, k === range ? "active" : ""))
       .join("")}</div>`;
     modal(`<h2>My cooking stats</h2>${tabs}<p>Loading your stats…</p>`);

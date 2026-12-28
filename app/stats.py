@@ -167,7 +167,8 @@ def compute(me, subject, docs, recipes, ratings, start="", end="9999-12-31"):
         distinctIngredients=len(ingredients),
         ingredientUses=sum(ingredients.values()),
         longestWeeklyStreak=best,
-        favoriteWeekday=ranked(weekday, 1)[0]["key"] if logs else None,
+        # Ties go to the earlier day of the week, Monday first.
+        favoriteWeekday=max(WEEKDAYS, key=weekday.__getitem__) if logs else None,
         busiestMonth=ranked(month, 1)[0]["key"] if logs else None,
         byWeekday=[dict(key=d, count=weekday[d]) for d in WEEKDAYS],
         mostCooked=ranked(Counter(l["recipeId"] for l in logs), 5, titles.get),

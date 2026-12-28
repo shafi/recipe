@@ -170,6 +170,11 @@ class StatsTests(unittest.TestCase):
         with self.assertRaises(Invalid):
             self.stats(**{"from": "December"})
 
+    def test_weekday_tie_uses_week_order(self):
+        self.log(A, PASTA, "1", "2026-12-04", reaction="liked")  # Friday
+        self.log(A, PASTA, "2", "2026-12-07")  # Monday
+        self.assertEqual(self.stats()["favoriteWeekday"], "Monday")
+
     def test_snapshot_survives_recipe_changes(self):
         self.log(A, PASTA, "1", "2026-12-01", reaction="liked")
         before = self.stats()
