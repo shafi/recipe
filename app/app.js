@@ -26,6 +26,7 @@ let rows = [],
   notice,
   offset = 0,
   current,
+  servings = 1,
   scale = 1;
 const date = (n = 0) => {
   const d = new Date();
@@ -429,6 +430,7 @@ function edit(r = {}) {
       field("time", "Total time", r.time) +
       field("rating", "Stars", r.rating, "number", 'min="1" max="5"') +
       "</div>" +
+      `<label class="fixed-amounts"><input type="checkbox" name="fixedQuantities" ${r.fixedQuantities === true ? "checked" : ""}><span>Keep ingredient quantities fixed when servings change</span></label>` +
       field(
         "ingredients",
         "Ingredients · one per line",
@@ -441,6 +443,7 @@ function edit(r = {}) {
       field("source", "Source", r.source) +
       '<label>Photo<input type="file" accept="image/*" name="photo"></label>',
     async (data) => {
+      data.fixedQuantities = data.fixedQuantities === "on";
       const file = data.photo;
       delete data.photo;
       data.labels = [...new Set(labels(data))].join(", ");
@@ -566,6 +569,7 @@ async function shareRecipe(r) {
 function show(r) {
   if (!r) return message("Recipe unavailable.");
   current = r;
+  servings = Number(r.servings) || 1;
   scale = 1;
   anchor = -1;
   modal(`<h2>${esc(r.title)}</h2><p class="byline">${esc(byline(r))}</p><p class="meta">${esc([r.tags, r.time, ...labels(r).map((t) => "#" + t)].filter(Boolean).join(" · "))}</p>
@@ -574,7 +578,7 @@ function show(r) {
  <h3>Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
  <div class="row"><label>Units<select id="units"><option value="original">Original</option><option value="metric">Metric</option><option value="us">US customary</option></select></label>
  <label>Scaling<select id="scaling"><option value="smart">Gentle seasoning</option><option value="linear">Proportional</option></select></label></div>
- <small>Tap a quantity to scale the whole recipe. Check ingredients to add just those items to Groceries.</small>
+ <small>${r.fixedQuantities === true ? "Changing servings keeps amounts fixed. " : ""}Tap a quantity to scale the whole recipe. Check ingredients to add just those items to Groceries.</small>
  <div id="ingredients"></div><p id="advice" class="meta"></p><div id="groceryActions">
  <strong>Add to groceries</strong>
  <div class="row"><button type="button" id="addSelected" class="primary" data-action="shop" disabled>Add selected (0)</button>
@@ -588,8 +592,11 @@ function show(r) {
 function portions(delta) {
   const base = Number(current.servings) || 1;
   if (delta) {
-    anchor = -1;
-    scale = Math.max(1, scale * base + delta) / base;
+    servings = Math.max(1, servings + delta);
+    if (current.fixedQuantities !== true) {
+      anchor = -1;
+      scale = servings / base;
+    }
   }
   const system = $("#units").value;
   const checks = [...document.querySelectorAll("#ingredients input")].map(
@@ -605,7 +612,7 @@ function portions(delta) {
     $("#scaling").value === "smart",
     anchor,
   );
-  $("#serves").textContent = "Serves " + Cooking.format(scale * base);
+  $("#serves").textContent = "Serves " + Cooking.format(servings);
   $("#ingredients").innerHTML = adapted
     .map(
       (v, i) =>
@@ -709,6 +716,7 @@ document.addEventListener("click", async (e) => {
     case "reset":
       anchor = -1;
       scale = 1;
+      servings = Number(current.servings) || 1;
       $("#units").value = "original";
       portions(0);
       break;
@@ -732,6 +740,7 @@ document.addEventListener("click", async (e) => {
         return message("Enter a positive quantity in compatible units.");
       anchor = Number(id);
       scale = ratio;
+      servings = ratio * (Number(current.servings) || 1);
       portions(0);
       break;
     }

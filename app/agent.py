@@ -20,6 +20,10 @@ fields = {
     },
     "tags": {**text, "description": "Comma-separated tags"},
     "categories": {**text, "description": "Comma-separated categories"},
+    "fixedQuantities": {
+        "type": "boolean",
+        "description": "Keep ingredient amounts unchanged when adjusting servings.",
+    },
     "servings": {"type": "integer", "minimum": 1, "maximum": 100000},
     "favorite": {
         "type": "boolean",

@@ -30,6 +30,8 @@ Open a recipe and select Share. Use the device share sheet or copy the link to s
 
 Categories and tags have separate comma-separated fields. Open Browse to search categories and tags. Select a category and combine tags to narrow your results. Only recipes matching all selected tags are shown. Remove individual filters or use Clear all to reset the search. Search updates locally on each keystroke and adds Elasticsearch matches. Existing installations must add a text mapping for the new `labels` field.
 
+In the recipe editor, enable **Keep ingredient quantities fixed when servings change** to adjust the serving count without scaling ingredients, directions or groceries. This setting is saved with the shared recipe and defaults to off. You can still scale the batch explicitly by tapping a quantity.
+
 Tap a quantity to set the batch size, e.g. change 1 lb chicken to 2 lb or 32 oz. A number alone uses the displayed unit. Switch between original units, metric and US customary. Mass and volume stay separate. These adjustments carry over into groceries and leave the saved recipe intact.
 
 Directions recognize exact, unique ingredient names. For precise references use `{{1}}` for the first nonempty ingredient line, `{{2}}` for the second and so on. Recheck references after reordering ingredients. Review ranges, divided ingredients, unrecognized units, cooking times and pan sizes manually.
