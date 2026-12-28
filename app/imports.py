@@ -15,6 +15,25 @@ def lines(value, keys):
     )
 
 
+def mac_ingredients(items):
+    if isinstance(items, str):
+        return items
+    result = []
+    for item in items or []:
+        if isinstance(item, dict) and (
+            "DIVIDER_INGREDIENT" in item or item.get("IS_DIVIDER")
+        ):
+            divider = item.get("DIVIDER_INGREDIENT", item)
+            name = divider.get("DESCRIPTION") if isinstance(divider, dict) else divider
+            if name:
+                result.append("## " + str(name))
+            if item.get("INGREDIENTS"):
+                result.append(mac_ingredients(item["INGREDIENTS"]))
+        else:
+            result.append(lines([item], "QUANTITY MEASUREMENT DESCRIPTION DIRECTION"))
+    return "\n".join(result)
+
+
 def mac(data):
     items = plistlib.loads(data)
     if isinstance(items, dict):
@@ -24,10 +43,7 @@ def mac(data):
         photo = g("IMAGE")
         yield dict(
             title=g("NAME") or g("TITLE"),
-            ingredients=lines(
-                g("INGREDIENTS_TREE") or g("INGREDIENTS"),
-                "DIVIDER_INGREDIENT QUANTITY MEASUREMENT DESCRIPTION DIRECTION",
-            ),
+            ingredients=mac_ingredients(g("INGREDIENTS_TREE") or g("INGREDIENTS")),
             steps=lines(
                 g("DIRECTIONS_LIST") or g("DIRECTIONS"), "LABEL_TEXT DIRECTION_TEXT"
             ),
@@ -118,7 +134,14 @@ def clip(url):
                     (
                         i
                         if isinstance(i, str)
-                        else "\n".join(n["text"] for n in walk(i) if n.get("text"))
+                        else (
+                            ("## " + i["name"] + "\n")
+                            if isinstance(i, dict)
+                            and i.get("@type") == "HowToSection"
+                            and i.get("name")
+                            else ""
+                        )
+                        + "\n".join(n["text"] for n in walk(i) if n.get("text"))
                     )
                     for i in steps
                 )

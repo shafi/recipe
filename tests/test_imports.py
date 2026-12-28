@@ -31,3 +31,13 @@ class ImportTests(unittest.TestCase):
         for url in ["https://127.0.0.1", "http://example.com", "https://10.0.0.1"]:
             with self.assertRaises(ValueError):
                 fetch(url)
+
+    def test_mac_groups(self):
+        group = {
+            "DIVIDER_INGREDIENT": {"DESCRIPTION": "Sauce"},
+            "INGREDIENTS": [
+                {"QUANTITY": "1", "MEASUREMENT": "cup", "DESCRIPTION": "water"}
+            ],
+        }
+        (recipe,) = mac(plistlib.dumps([dict(NAME="Pasta", INGREDIENTS_TREE=[group])]))
+        self.assertEqual(recipe["ingredients"], "## Sauce\n1 cup water")

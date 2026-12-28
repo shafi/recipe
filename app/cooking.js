@@ -122,7 +122,7 @@ const Cooking = (() => {
     });
   }
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  function direction(step, items, system) {
+  function direction(step, items, system, allItems = items) {
     // Match only unambiguous ingredient names. Explicit references use one-based line numbers.
     const names = new Map();
     items.forEach((v, i) => {
@@ -151,7 +151,7 @@ const Cooking = (() => {
       "gi",
     );
     return step.replace(expr, (all, id, n, u, name, offset) => {
-      if (id) return items[Number(id) - 1]?.line || all;
+      if (id) return allItems[Number(id) - 1]?.line || all;
       const v = items[names.get(name.toLowerCase())];
       if (n) {
         const part = parse(n + (u ? " " + u : ""));
@@ -168,6 +168,47 @@ const Cooking = (() => {
       return name + " (" + v.text + ")";
     });
   }
-  return { parse, adapt, ratioFor, direction, format };
+  // Keep sections in the two existing text fields for search, imports, MCP and backups.
+  function sections(recipe) {
+    const parts = [];
+    for (const field of ["ingredients", "steps"]) {
+      const used = new Set();
+      let part;
+      for (const raw of String(recipe[field] || "").split("\n")) {
+        const line = raw.trim();
+        if (!line) continue;
+        const heading =
+          line.match(/^##\s+(.+)$/) || line.match(/^([^:]{1,64}):$/);
+        if (heading || !part) {
+          const name = heading
+            ? heading[1].trim()
+            : field === "steps" && parts.length && !parts.some((p) => !p.name)
+              ? "Method"
+              : "";
+          part = parts.find(
+            (p) => !used.has(p) && p.name.toLowerCase() === name.toLowerCase(),
+          );
+          if (!part) {
+            part = { name, ingredients: [], steps: [] };
+            if (!name) parts.unshift(part);
+            else parts.push(part);
+          }
+          used.add(part);
+        }
+        if (!heading) part[field].push(line);
+      }
+    }
+    return parts.length ? parts : [{ name: "", ingredients: [], steps: [] }];
+  }
+
+  function sectionText(parts, field) {
+    return parts
+      .map((p) =>
+        [p.name ? "## " + p.name : "", ...p[field]].filter(Boolean).join("\n"),
+      )
+      .filter(Boolean)
+      .join("\n");
+  }
+  return { parse, adapt, ratioFor, direction, format, sections, sectionText };
 })();
 if (typeof module !== "undefined") module.exports = Cooking;

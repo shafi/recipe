@@ -24,6 +24,10 @@ Install `pip install -r app/requirements.txt` and run `python3 -m unittest disco
 
 Tap the heart on a recipe card and choose My favorites to filter the shared cookbook. Favorites follow your Keycloak user ID across devices and personal MCP tokens. The shared service token cannot see or set personal favorites. JSON backups include only the exporting account’s favorite flags. Importing a new recipe applies its favorite flag to the importing account. Existing recipes are skipped.
 
+## Multi-part recipes
+
+Use **Add section** for each component, such as dough, filling or glaze. Each section has a name, ingredients and directions. Move or remove sections in the editor. To divide an existing list, place the cursor on the first ingredient of the next section and click **Split at cursor**. Directions stay in the original section until you move them. In cooking view, jump to a part or select its ingredients for groceries. The first section may be unnamed. For MCP or pasted text, use matching `## Filling` headings on separate lines in the ingredients and steps. A short line ending with a colon also starts a section. Ingredient numbers run across the recipe, excluding headings.
+
 ## Cooking and searching
 
 Open a recipe and select Share. Links use a stable path like `/share/apple-pie`, with numbered suffixes for duplicates. Renaming a recipe keeps the original link. Legacy ID links also work. Use the device share sheet or copy the link to send it to another Saffron member. The recipient signs in through Keycloak before the saved recipe opens. Serving changes made during cooking stay on your device.

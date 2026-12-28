@@ -749,3 +749,89 @@ article label.fixed-amounts {
 .fixed-amounts input {
   margin: 2px 0 0;
 }
+.part-editor {
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 8px 15px 4px;
+  margin: 20px 0 14px;
+  min-width: 0;
+}
+.part-editor legend,
+.recipe-part h4 {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--red);
+}
+.part-editor legend {
+  padding: 0 6px;
+}
+.part-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.part-tools button {
+  padding: 7px;
+  font-size: 13px;
+}
+.part-tools button:disabled {
+  opacity: 0.45;
+}
+.part-tools .danger {
+  margin-left: auto;
+}
+#partLinks:not(:empty) {
+  gap: 7px;
+  margin: 16px 0;
+}
+#partLinks button {
+  border-radius: 24px;
+  padding: 9px 14px;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.recipe-part {
+  scroll-margin-top: 15px;
+  margin: 22px 0 30px;
+}
+.recipe-part > .between {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-radius: 12px;
+  padding: 12px;
+}
+.recipe-part h3 {
+  margin: 0;
+  flex: 1;
+  min-width: 100px;
+}
+.recipe-part h4 {
+  margin: 20px 0 0;
+}
+#ingredients .recipe-part [data-action="select-part"] {
+  font-size: 13px;
+}
+@media print {
+  #ingredients .recipe-part [data-action="select-part"] {
+    display: none !important;
+  }
+  .recipe-part > .between,
+  .recipe-part h4 {
+    break-after: avoid;
+  }
+}
+.split-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.split-tools button {
+  font-size: 13px;
+  padding: 8px;
+  flex: none;
+}
+.split-tools small {
+  font-size: 12px;
+  line-height: 1.3;
+}

@@ -51,3 +51,30 @@ test("preserve baking ratios, manual selection, and linear mode", () => {
   assert.equal(adapt(recipe, 2, "original", true, 1)[1].text, "2 tsp");
   assert.equal(adapt(recipe, 2, "original", false)[1].text, "2 tsp");
 });
+
+test("named sections preserve separate ingredients, steps and global references", () => {
+  const { sections, sectionText } = require("../app/cooking");
+  const r = {
+    ingredients: "## Dough\n2 cups flour\n1 tsp salt\n## Filling\n2 tsp salt",
+    steps: "## Dough\nMix salt\n## Filling\nAdd salt and {{1}}",
+  };
+  const parts = sections(r);
+  assert.equal(parts.length, 2);
+  for (const field of ["ingredients", "steps"])
+    assert.equal(sectionText(parts, field), r[field]);
+  const items = adapt(
+    parts.flatMap((p) => p.ingredients),
+    2,
+    "original",
+    false,
+  );
+  assert.equal(
+    direction(parts[1].steps[0], items.slice(2), "original", items),
+    "Add salt (4 tsp) and 4 cups flour",
+  );
+  assert.equal(
+    sections({ ingredients: "Sauce:\n1 tsp salt", steps: "Stir" })[1].name,
+    "Method",
+  );
+  assert.equal(sections({ ingredients: "1 egg", steps: "Mix" })[0].name, "");
+});

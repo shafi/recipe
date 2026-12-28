@@ -13,10 +13,13 @@ text = {"type": "string", "maxLength": 50000}
 identifier = {"type": "string", "pattern": "^[0-9a-f]{32,64}$"}
 fields = {
     **{k: text for k in ("title", "time", "source", "notes")},
-    "ingredients": {**text, "description": "One per line, quantity first."},
+    "ingredients": {
+        **text,
+        "description": "One per line, quantity first. Use ## Section name on its own line to group ingredients.",
+    },
     "steps": {
         **text,
-        "description": "One step per line. {{1}} inserts the first ingredient and its amount.",
+        "description": "One step per line. Repeat the same ## Section name headings as in ingredients. {{1}} inserts the first ingredient and its amount.",
     },
     "tags": {**text, "description": "Comma-separated tags"},
     "categories": {**text, "description": "Comma-separated categories"},

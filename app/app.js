@@ -451,6 +451,36 @@ async function save(r) {
   await reload();
   return id;
 }
+function partEditor(part = { name: "", ingredients: [], steps: [] }) {
+  return `<fieldset class="part-editor">
+    <legend>Recipe section</legend>
+    <div class="part-tools">${btn("part-up", "Move up")}${btn("part-down", "Move down")}${btn("part-remove", "Remove", "", "danger")}</div>
+    ${field("partName", "Section name", part.name, "text", 'placeholder="e.g. Dough, filling or sauce"')}
+    ${field("ingredients", "Ingredients · one per line", part.ingredients.join("\n"), "area")}
+    <div class="split-tools">${btn("split-part", "Split at cursor")}<small>Move this ingredient line and all lines below it to a new section.</small></div>
+    ${field("steps", "Directions · one step per line", part.steps.join("\n"), "area")}
+  </fieldset>`;
+}
+function refreshEditors() {
+  const parts = [...panel.querySelectorAll(".part-editor")];
+  parts.forEach((part, i) => {
+    part.querySelector("legend").textContent = "Section " + (i + 1);
+    part.querySelector(".part-tools").hidden = parts.length === 1;
+    part.querySelector('[data-action="part-up"]').disabled = i === 0;
+    part.querySelector('[data-action="part-down"]').disabled =
+      i === parts.length - 1;
+    const name = part.querySelector("[name=partName]");
+    name.required = i > 0;
+    name.pattern = i > 0 ? ".*\\S.*" : ".*";
+  });
+}
+function readParts() {
+  return [...panel.querySelectorAll(".part-editor")].map((part) => ({
+    name: part.querySelector("[name=partName]").value.trim(),
+    ingredients: split(part.querySelector("[name=ingredients]").value),
+    steps: split(part.querySelector("[name=steps]").value),
+  }));
+}
 function edit(r = {}) {
   form(
     r.id ? "Edit recipe" : "New recipe",
@@ -477,18 +507,19 @@ function edit(r = {}) {
       field("rating", "Stars", r.rating, "number", 'min="1" max="5"') +
       "</div>" +
       `<label class="fixed-amounts"><input type="checkbox" name="fixedQuantities" ${r.fixedQuantities === true ? "checked" : ""}><span>Keep ingredient quantities fixed when servings change</span></label>` +
-      field(
-        "ingredients",
-        "Ingredients · one per line",
-        r.ingredients,
-        "area",
-      ) +
-      field("steps", "Directions · one step per line", r.steps, "area") +
-      "<small>Use ingredient names for automatic amounts, or insert {{1}} for the first ingredient with its quantity, {{2}} for the second, and so on.</small>" +
+      '<div id="editParts">' +
+      Cooking.sections(r).map(partEditor).join("") +
+      "</div>" +
+      btn("add-part", "＋ Add section") +
+      '<p class="meta">Group ingredients and steps for each part of the dish. Use {{1}} for the first ingredient in the recipe, {{2}} for the second, and so on. Check these numbers after moving sections.</p>' +
       field("notes", "Notes", r.notes, "area") +
       field("source", "Source", r.source) +
       '<label>Photo<input type="file" accept="image/*" name="photo"></label>',
     async (data) => {
+      const parts = readParts();
+      delete data.partName;
+      data.ingredients = Cooking.sectionText(parts, "ingredients");
+      data.steps = Cooking.sectionText(parts, "steps");
       data.fixedQuantities = data.fixedQuantities === "on";
       const file = data.photo;
       delete data.photo;
@@ -512,6 +543,7 @@ function edit(r = {}) {
       show(find(id));
     },
   );
+  refreshEditors();
 }
 function plan(day = date(offset), ref = "") {
   if (!recipes().length) return message("Add a recipe first.");
@@ -553,6 +585,13 @@ function updateGroceryButtons() {
   $("#addSelected").textContent = "Add selected (" + count + ")";
   $("#addSelected").disabled = busy || count === 0;
   $("#addAll").disabled = busy || !adapted.length;
+  for (const section of panel.querySelectorAll(".recipe-part")) {
+    const control = section.querySelector("[data-action=select-part]");
+    if (control)
+      control.textContent = section.querySelector("input:not(:checked)")
+        ? "Select section"
+        : "Clear section";
+  }
 }
 async function addGroceries(all) {
   const actions = $("#groceryActions");
@@ -622,15 +661,15 @@ function show(r) {
   modal(`<h2>${esc(r.title)}</h2><p class="byline">${esc(byline(r))}</p><p class="meta">${esc([r.tags, r.time, ...labels(r).map((t) => "#" + t)].filter(Boolean).join(" · "))}</p>
  ${r.hasPhoto ? `<img class="picture" src="/photo/${r.id}" alt="">` : ""}
  <div class="row"><button type="button" class="share" data-action="share" title="Share link with Saffron members"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg>Share</button>${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
- <h3>Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
+ <h3 id="ingredientHeading">Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
  <div class="row"><label>Units<select id="units"><option value="original">Original</option><option value="metric">Metric</option><option value="us">US customary</option></select></label>
  <label>Scaling<select id="scaling"><option value="smart">Gentle seasoning</option><option value="linear">Proportional</option></select></label></div>
  <small>${r.fixedQuantities === true ? "Changing servings keeps amounts fixed. " : ""}Tap a quantity to scale the whole recipe. Check ingredients to add just those items to Groceries.</small>
- <div id="ingredients"></div><p id="advice" class="meta"></p><div id="groceryActions">
+ <div class="row" id="partLinks"></div><div id="ingredients"></div><p id="advice" class="meta"></p><div id="groceryActions">
  <strong>Add to groceries</strong>
  <div class="row"><button type="button" id="addSelected" class="primary" data-action="shop" disabled>Add selected (0)</button>
  <button type="button" id="addAll" data-action="shopAll">Add all</button></div></div>
- <h3>Directions</h3><div id="directions"></div>
+ <div id="flatDirections"><h3>Directions</h3><div id="directions"></div></div>
  <p>${esc(r.notes)}</p><p>${esc(r.source)}</p>${btn("remove", "Delete recipe", r.id, "danger")}`);
   $("#ingredients").onchange = updateGroceryButtons;
   $("#units").onchange = $("#scaling").onchange = () => portions(0);
@@ -649,23 +688,57 @@ function portions(delta) {
   const checks = [...document.querySelectorAll("#ingredients input")].map(
     (e) => e.checked,
   );
-  const done = [...document.querySelectorAll("#directions .step")].map((e) =>
+  const done = [...panel.querySelectorAll(".step")].map((e) =>
     e.classList.contains("done"),
   );
+  const parts = Cooking.sections(current);
   adapted = Cooking.adapt(
-    split(current.ingredients),
+    parts.flatMap((p) => p.ingredients),
     scale,
     system,
     $("#scaling").value === "smart",
     anchor,
   );
   $("#serves").textContent = "Serves " + Cooking.format(servings);
-  $("#ingredients").innerHTML = adapted
-    .map(
-      (v, i) =>
-        `<div class="item"><input id="ingredient-${i}" type="checkbox" aria-label="Select ${esc(v.line)}" ${checks[i] ? "checked" : ""}>${v.p ? btn("quantity", v.text, i, i === anchor ? "active" : "") : ""}<label for="ingredient-${i}">${esc(v.p ? v.p.name : v.line)}${v.gentle ? " <small>· to taste</small>" : ""}</label></div>`,
-    )
+  const grouped = parts.length > 1 || Boolean(parts[0].name);
+  $("#partLinks").innerHTML =
+    parts.length > 1
+      ? parts.map((p, i) => btn("jump-part", p.name || "Main", i)).join("")
+      : "";
+  $("#ingredientHeading").textContent = grouped
+    ? "Recipe sections"
+    : "Ingredients";
+  let ingredientIndex = 0,
+    stepIndex = 0;
+  function ingredientRow(v) {
+    const i = ingredientIndex++;
+    return `<div class="item"><input id="ingredient-${i}" type="checkbox" aria-label="Select ${esc(v.line)}" ${checks[i] ? "checked" : ""}>${v.p ? btn("quantity", v.text, i, i === anchor ? "active" : "") : ""}<label for="ingredient-${i}">${esc(v.p ? v.p.name : v.line)}${v.gentle ? " <small>· to taste</small>" : ""}</label></div>`;
+  }
+  function stepsFor(part, items) {
+    return part.steps
+      .map((s) => {
+        const i = stepIndex++;
+        return `<div class="step ${done[i] ? "done" : ""}" data-action="step"><b>${i + 1}</b>${esc(Cooking.direction(s, items.length ? items : adapted, system, adapted))}</div>`;
+      })
+      .join("");
+  }
+  $("#ingredients").innerHTML = parts
+    .map((part, index) => {
+      const items = adapted.slice(
+        ingredientIndex,
+        ingredientIndex + part.ingredients.length,
+      );
+      const rows = items.map(ingredientRow).join("");
+      if (!grouped) return rows;
+      return `<section class="recipe-part" id="part-${index}">
+     <div class="between"><h3>${esc(part.name || "Main")}</h3>${items.length ? btn("select-part", "Select section", index) : ""}</div>
+     ${rows}
+     ${part.steps.length ? "<h4>Directions</h4>" + stepsFor(part, items) : ""}
+    </section>`;
+    })
     .join("");
+  $("#flatDirections").hidden = grouped;
+  $("#directions").innerHTML = grouped ? "" : stepsFor(parts[0], adapted);
   updateGroceryButtons();
   const advice = [];
   if (adapted.some((v) => v.gentle))
@@ -677,12 +750,6 @@ function portions(delta) {
       "Check pan size, evaporation and cooking time separately. Review unmeasured ingredients and divided amounts.",
     );
   $("#advice").textContent = advice.join(" ");
-  $("#directions").innerHTML = split(current.steps)
-    .map(
-      (s, i) =>
-        `<div class="step ${done[i] ? "done" : ""}" data-action="step"><b>${i + 1}</b>${esc(Cooking.direction(s, adapted, system))}</div>`,
-    )
-    .join("");
 }
 $("#tools").onclick = () =>
   modal(`<h2>Import & export</h2>${btn("web", "From a website")}
@@ -746,6 +813,66 @@ document.addEventListener("click", async (e) => {
     case "share":
       await shareRecipe(current);
       break;
+    case "split-part": {
+      const part = el.closest(".part-editor");
+      const input = part.querySelector("[name=ingredients]");
+      const start = input.selectionStart;
+      const at = input.value.slice(0, start).lastIndexOf("\n") + 1;
+      const before = input.value.slice(0, at).trimEnd();
+      const ingredients = split(input.value.slice(at));
+      if (!before.trim() || !ingredients.length) {
+        input.focus();
+        message(
+          "Place the cursor on the first ingredient of the next section.",
+        );
+        break;
+      }
+      part.insertAdjacentHTML(
+        "afterend",
+        partEditor({ name: "", ingredients, steps: [] }),
+      );
+      input.value = before;
+      refreshEditors();
+      part.nextElementSibling.querySelector("[name=partName]").focus();
+      break;
+    }
+    case "add-part": {
+      $("#editParts").insertAdjacentHTML("beforeend", partEditor());
+      refreshEditors();
+      $("#editParts").lastElementChild.querySelector("[name=partName]").focus();
+      break;
+    }
+    case "part-up":
+    case "part-down":
+    case "part-remove": {
+      const part = el.closest(".part-editor");
+      if (action === "part-remove") {
+        if (
+          [...part.querySelectorAll("input,textarea")].some((x) =>
+            x.value.trim(),
+          ) &&
+          !confirm("Remove this section and its ingredients and directions?")
+        )
+          break;
+        part.remove();
+      } else {
+        if (action === "part-up") part.previousElementSibling.before(part);
+        else part.nextElementSibling.after(part);
+        part.scrollIntoView({ block: "nearest" });
+      }
+      refreshEditors();
+      break;
+    }
+    case "jump-part":
+      $("#part-" + id).scrollIntoView({ block: "start" });
+      break;
+    case "select-part": {
+      const inputs = [...$("#part-" + id).querySelectorAll("input")];
+      const select = inputs.some((x) => !x.checked);
+      inputs.forEach((x) => (x.checked = select));
+      updateGroceryButtons();
+      break;
+    }
     case "edit":
       edit(current);
       break;
