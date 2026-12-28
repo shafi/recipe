@@ -1010,6 +1010,9 @@ document.addEventListener("click", async (e) => {
         message("Token revoked");
       }
       break;
+    case "feedback":
+      feedbackForm();
+      break;
     case "logout":
       await api("logout", {});
       location.replace("/signed-out");
@@ -1062,6 +1065,47 @@ const expiry = (seconds) =>
   new Date(seconds * 1000).toLocaleDateString(undefined, {
     dateStyle: "medium",
   });
+function feedbackForm() {
+  const issues = "https://github.com/shafi/recipe/issues";
+  modal(`<h2>Send feedback</h2>
+    <p>Your title and details will be public on <a href="${issues}" target="_blank" rel="noopener">GitHub Issues</a>. Leave out private recipes, personal information and passwords.</p>
+    <form id="feedbackForm">
+      <label>Title<input name="title" required maxlength="120" autofocus></label>
+      <label>Details<textarea name="details" required maxlength="4000" rows="6" placeholder="Describe a problem or suggest an improvement."></textarea></label>
+      <button class="primary">Create public issue</button>
+      <div role="alert"></div>
+    </form>`);
+  const form = $("#feedbackForm");
+  const submit = form.querySelector("button");
+  const status = form.querySelector("[role=alert]");
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    const data = Object.fromEntries(new FormData(form));
+    submit.disabled = true;
+    submit.textContent = "Sending…";
+    status.textContent = "";
+    try {
+      const result = await api("feedback", data);
+      if (!form.isConnected || !dialog.open) return;
+      if (result.manual) {
+        const params = new URLSearchParams({ title: data.title, body: data.details });
+        status.innerHTML = `Direct submission isn’t configured. <a target="_blank" rel="noopener">Review and submit on GitHub</a> with your GitHub account.`;
+        status.querySelector("a").href = issues + "/new?" + params;
+        form.oninput = () => (status.textContent = "");
+        return;
+      }
+      modal(`<h2>Thanks for your feedback</h2>
+        <p><a href="${issues}/${result.number}" target="_blank" rel="noopener">View issue #${result.number} on GitHub</a></p>`);
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      submit.disabled = false;
+      submit.textContent = "Create public issue";
+    }
+  };
+}
+
 function instructions() {
   return `<h3>Connect your AI</h3>
  <p>Copy these instructions into your AI chat. Enter your token separately in the client’s secure settings.</p>
@@ -1121,7 +1165,7 @@ async function tokenPage() {
 
 $("#profile").onclick = () =>
   modal(
-    `<h2>Your account</h2><p>Signed in as <strong>${esc(viewer.name)}</strong> through Keycloak.</p><div class="row">${btn("tokens", "Personal MCP tokens", "", "primary")}${btn("logout", "Sign out of Saffron")}</div>`,
+    `<h2>Your account</h2><p>Signed in as <strong>${esc(viewer.name)}</strong> through Keycloak.</p><div class="row">${btn("tokens", "Personal MCP tokens", "", "primary")}${btn("feedback", "Send feedback")}${btn("logout", "Sign out of Saffron")}</div>`,
   );
 async function start() {
   viewer = await api("me");

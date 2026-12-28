@@ -835,3 +835,20 @@ article label.fixed-amounts {
   font-size: 12px;
   line-height: 1.3;
 }
+
+main footer {
+  text-align: center;
+  margin-top: 2rem;
+}
+#feedbackForm {
+  display: grid;
+  gap: 1rem;
+}
+#feedbackForm label {
+  min-width: 0;
+}
+@media print {
+  main footer {
+    display: none;
+  }
+}

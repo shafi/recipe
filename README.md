@@ -64,3 +64,7 @@ codex mcp add saffron --url http://127.0.0.1:18080/mcp --bearer-token-env-var SA
 ```
 
 Run `node --test tests/cooking.test.js` for scaling and direction tests.
+
+### Feedback
+
+Signed-in users can choose **Send feedback** from the account menu or page footer. Reports are public in shafi/recipe. Saffron sends only the title and details. For direct submission, mount a fine-grained GitHub token at `/secret/FEEDBACK_TOKEN` using the existing `recipes` Kubernetes Secret. Limit repository access to shafi/recipe and grant Issues read/write. Issues appear under the token owner's account. Without the token, users finish submission on GitHub themselves.

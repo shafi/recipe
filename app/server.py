@@ -1,3 +1,4 @@
+import feedback
 from agent import rpc
 from sharing import REGISTRY, attach_links
 from favorites import preference, prepare, visible
@@ -291,6 +292,8 @@ class App(BaseHTTPRequestHandler):
                 if p == "/import":
                     return self.send(restore(body, user))
                 data = json.loads(body)
+                if p == "/feedback":
+                    return self.send(*feedback.submit(user["subject"], data))
                 if p == "/tokens":
                     return self.send(tokens.create(user, data["name"], data["days"]))
                 if p == "/tokens/revoke":
