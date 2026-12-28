@@ -1,6 +1,6 @@
 """Stateless JSON-RPC for MCP clients using Streamable HTTP."""
 
-import base64, binascii, io, json, re, uuid
+import base64, binascii, io, json, os, re, uuid
 
 from PIL import Image, ImageOps
 
@@ -37,7 +37,7 @@ fields = {
     "photo": {
         "type": "string",
         "maxLength": 480000,
-        "description": "Optional base64 data URL, data:image/jpeg;base64,... or data:image/png;base64,... The server resizes to 960px and saves as JPEG without metadata. The whole request must stay under 512 KB. On update, an empty string removes the photo.",
+        "description": "Rarely needed. To add a picture, give the user photoUrl from the result instead. Only for an image already available as a small base64 data URL, data:image/jpeg;base64,... or data:image/png;base64,... The server resizes to 960px and saves as JPEG without metadata. The whole request must stay under 512 KB. On update, an empty string removes the photo.",
     },
 }
 signatures = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n"}
@@ -109,13 +109,13 @@ tools = [
     ),
     tool(
         "add_recipe",
-        "Save a new recipe. Check for duplicates first. Optionally attach a photo.",
+        "Save a new recipe. Check for duplicates first. Returns photoUrl, a link where the user can add a picture in the app. Share it rather than sending image data.",
         fields,
         ["title", "ingredients", "steps"],
     ),
     tool(
         "update_recipe",
-        "Change only supplied fields on an existing recipe. Tags replace the tag list. A photo replaces the current one.",
+        "Change only supplied fields on an existing recipe. Tags replace the tag list. Returns photoUrl, a link where the user can add or replace the picture in the app.",
         {"id": identifier, **fields},
         ["id"],
     ),
@@ -353,7 +353,8 @@ def call(name, args, es, search, actor=None, social=None):
             ),
             "PUT",
         )
-    return {"id": ident}
+    origin = os.getenv("APP_ORIGIN", "https://recipes.shafi.org")
+    return {"id": ident, "photoUrl": origin + "/?photo=" + ident}
 
 
 def rpc(req, es, search, actor=None, social=None):

@@ -141,7 +141,8 @@ dialog.onclose = () => {
   if (
     location.pathname.startsWith("/share/") ||
     new URLSearchParams(location.search).has("log") ||
-    new URLSearchParams(location.search).has("recipe")
+    new URLSearchParams(location.search).has("recipe") ||
+    new URLSearchParams(location.search).has("photo")
   )
     history.replaceState(null, "", "/");
   if ($("#personalToken")) $("#personalToken").value = "";
@@ -1189,6 +1190,18 @@ async function start() {
     tab = "social";
     render();
     return Social.openLog(log);
+  }
+  const photo = new URLSearchParams(location.search).get("photo");
+  if (photo) {
+    const recipe = find(photo);
+    if (recipe?.kind !== "recipe") {
+      history.replaceState(null, "", "/");
+      return message("This recipe is no longer available.");
+    }
+    edit(recipe);
+    const input = panel.querySelector('input[name="photo"]');
+    input.scrollIntoView({ block: "center" });
+    return input.focus();
   }
   const shared = new URLSearchParams(location.search).get("recipe");
   if (shared || location.pathname.startsWith("/share/")) {
