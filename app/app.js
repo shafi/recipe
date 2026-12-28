@@ -138,7 +138,7 @@ function card(r) {
     ${r.hasPhoto ? `<img loading="lazy" class="picture" src="/photo/${r.id}" alt="">` : `<span class="picture placeholder">${esc(r.title[0])}</span>`}
     <span class="copy"><span class="tag">${esc(tags(r)[0] || "Recipe")}</span><span class="title">${esc(r.title)}</span>
     <span class="meta">${esc([r.time, r.servings && "Serves " + r.servings, r.rating && "★ " + r.rating].filter(Boolean).join("  ·  ") || "View recipe")}</span><small class="byline">${esc(byline(r))}</small></span></button>
-    ${btn("favorite", r.favorite ? "♥" : "♡", r.id, "heart")}</div>`;
+    <button type="button" class="heart" data-action="favorite" data-id="${r.id}" aria-label="Favorite ${esc(r.title)}" aria-pressed="${!!r.favorite}" title="${r.favorite ? "Remove from my favorites" : "Add to my favorites"}">${r.favorite ? "♥" : "♡"}</button></div>`;
 }
 async function reload() {
   rows = await api("list?");
@@ -700,7 +700,15 @@ document.addEventListener("click", async (e) => {
       plan(date(), current.id);
       break;
     case "favorite":
-      await save({ ...r, favorite: !r.favorite });
+      el.disabled = true;
+      try {
+        const favorite = !r.favorite;
+        await api("favorite", { id: r.id, favorite });
+        r.favorite = favorite;
+        render();
+      } finally {
+        el.disabled = false;
+      }
       break;
     case "check":
       await save({ ...r, done: el.checked });

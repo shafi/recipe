@@ -1,4 +1,5 @@
 from agent import rpc
+from favorites import preference, prepare, visible
 from personal import Tokens
 from identity import Identity, attribute
 from pathlib import Path
@@ -71,6 +72,7 @@ def restore(body, user):
     added = skipped = 0
     for item in items:
         attribute(item, user, False)
+        prepare(item, user, True)
         ident = (
             item.pop("id", None)
             or hashlib.sha256(json.dumps(item, sort_keys=True).encode()).hexdigest()
@@ -303,7 +305,24 @@ class App(BaseHTTPRequestHandler):
                     return self.send(
                         es("_doc/" + ident + "?refresh=true", method="DELETE")
                     )
+                if p == "/favorite":
+                    if creating:
+                        raise ValueError()
+                    patch = preference(user, data["favorite"])
+                    if (
+                        es("_doc/" + ident + "?_source_includes=kind")["_source"].get(
+                            "kind"
+                        )
+                        != "recipe"
+                    ):
+                        raise ValueError()
+                    es(
+                        "_update/" + ident + "?refresh=true&retry_on_conflict=5",
+                        dict(doc=patch),
+                    )
+                    return self.send(True)
                 if p == "/save":
+                    prepare(data, user, creating)
                     validate(attribute(data, user, creating))
                     if creating:
                         es("_create/" + ident + "?refresh=true", data, "PUT")
@@ -321,9 +340,9 @@ class App(BaseHTTPRequestHandler):
             elif p == "/tokens":
                 return self.send(tokens.list(user))
             elif p.startswith("/list?"):
-                return self.send(search(unquote(p[6:])))
+                return self.send([visible(r, user) for r in search(unquote(p[6:]))])
             elif p == "/backup":
-                return self.send(search("", True))
+                return self.send([visible(r, user) for r in search("", True)])
             elif re.fullmatch("/photo/[a-f0-9]{32,64}", p):
                 photo = es("_doc/" + p[7:])["_source"].get("photo", "")
                 if photo.startswith("data:image/"):

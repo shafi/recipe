@@ -20,6 +20,10 @@ New recipes record the signed-in creator. File imports use the importing account
 
 Install `pip install -r app/requirements.txt` and run `python3 -m unittest discover -s tests` and `node --check app/app.js`. The main branch publishes ghcr.io/shafi/recipe tagged with the commit SHA and latest. Promote the digest from the workflow summary in the private GitOps chart.
 
+## Personal favorites
+
+Tap the heart on a recipe card and choose My favorites to filter the shared cookbook. Favorites follow your Keycloak user ID across devices and personal MCP tokens. The shared service token cannot see or set personal favorites. JSON backups include only the exporting account’s favorite flags. Importing a new recipe applies its favorite flag to the importing account. Existing recipes are skipped.
+
 ## Cooking and searching
 
 Open a recipe and select Share. Use the device share sheet or copy the link to send it to another Saffron member. The recipient signs in through Keycloak before the saved recipe opens. Serving changes made during cooking stay on your device.

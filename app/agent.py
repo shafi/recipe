@@ -2,6 +2,11 @@
 
 import json, re, uuid
 
+if __package__:
+    from .favorites import preference, visible
+else:
+    from favorites import preference, visible
+
 versions = ["2025-11-25", "2025-06-18", "2025-03-26"]
 info = {"name": "saffron", "version": "1.1.0"}
 text = {"type": "string", "maxLength": 50000}
@@ -16,7 +21,10 @@ fields = {
     "tags": {**text, "description": "Comma-separated tags"},
     "categories": {**text, "description": "Comma-separated categories"},
     "servings": {"type": "integer", "minimum": 1, "maximum": 100000},
-    "favorite": {"type": "boolean"},
+    "favorite": {
+        "type": "boolean",
+        "description": "Personal token only. Set your own favorite status.",
+    },
 }
 
 
@@ -68,7 +76,8 @@ tools = [
 ]
 
 
-def public(r):
+def public(r, actor=None):
+    r = visible(r, actor)
     result = {k: v for k, v in r.items() if k in fields or k in ("id", "addedBy")}
     result.update(tags=r.get("labels", ""), categories=r.get("tags", ""))
     return result
@@ -100,8 +109,9 @@ def call(name, args, es, search, actor=None):
             recipes=[
                 {
                     k: v
-                    for k, v in public(r).items()
-                    if k in ("id", "title", "tags", "categories", "servings")
+                    for k, v in public(r, actor).items()
+                    if k
+                    in ("id", "title", "tags", "categories", "servings", "favorite")
                 }
                 for r in rows[offset : offset + 50]
             ],
@@ -115,9 +125,11 @@ def call(name, args, es, search, actor=None):
         if record["_source"].get("kind") != "recipe":
             raise ValueError()
         if name == "get_recipe":
-            return public(dict(record["_source"], id=ident))
+            return public(dict(record["_source"], id=ident), actor)
     if not data:
         raise ValueError()
+    if "favorite" in data:
+        data.update(preference(actor, data.pop("favorite")))
     if "tags" in data:
         data["labels"] = data.pop("tags")
     if "categories" in data:
