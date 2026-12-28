@@ -32,7 +32,8 @@ def empty(owner, name):
 def validate_details(args, members, owner):
     patch = {}
     if "cookedOn" in args:
-        offset = args.get("utcOffset", 0)
+        # Without the cook's offset, accept any date that is today somewhere.
+        offset = args.get("utcOffset", 840)
         require(type(offset) == int and -720 <= offset <= 840, "Invalid time zone.")
         require(
             day(args["cookedOn"])
@@ -177,11 +178,19 @@ class Social:
         return keys
 
     def photo(self, owner, lid, index):
-        doc = self.db("_doc/" + owner + "?_source_includes=logs." + lid + ".photos")[
-            "_source"
-        ]
-        key = doc["logs"][lid]["photos"][index]
-        return base64.b64decode(self.db("_doc/" + key)["_source"]["image"])
+        try:
+            doc = self.db(
+                "_doc/" + owner + "?_source_includes=logs." + lid + ".photos"
+            )["_source"]
+            key = doc["logs"][lid]["photos"][index]
+            return base64.b64decode(self.db("_doc/" + key)["_source"]["image"])
+        except HTTPError as e:
+            e.close()
+            if e.code != 404:
+                raise
+        except (KeyError, IndexError):
+            pass
+        return None
 
     def backup(self):
         for hit in self.records().values():

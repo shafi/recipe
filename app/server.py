@@ -382,9 +382,10 @@ class App(BaseHTTPRequestHandler):
                     [visible(r, user) for r in search("", True)] + list(social.backup())
                 )
             elif re.fullmatch("/log-photo/[0-9a-f]{64}/[0-9a-f]{64}/[0-5]", p):
-                return self.send(
-                    social.photo(*p.split("/")[2:4], int(p[-1])), mime="image/jpeg"
-                )
+                photo = social.photo(*p.split("/")[2:4], int(p[-1]))
+                if photo is None:
+                    return self.send(False, 404)
+                return self.send(photo, mime="image/jpeg")
             elif re.fullmatch("/photo/[a-f0-9]{32,64}", p):
                 photo = es("_doc/" + p[7:])["_source"].get("photo", "")
                 if photo.startswith("data:image/"):

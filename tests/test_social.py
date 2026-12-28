@@ -202,6 +202,24 @@ class SocialTests(unittest.TestCase):
             self.tool("update_log", logId=log["id"], photos=[])
         self.service.call("update_log", dict(logId=log["id"], photos=[]), A)
         self.assertEqual(self.tool("list_logs")["logs"][0]["photoCount"], 0)
+        self.assertIsNone(self.service.photo(log["owner"], log["id"], 0))
+        self.assertIsNone(self.service.photo(log["owner"], "0" * 64, 0))
+
+    def test_date_without_offset(self):
+        from datetime import datetime, timedelta, timezone
+
+        east = (datetime.now(timezone.utc) + timedelta(hours=14)).date()
+        args = dict(self.args, requestId="east", cookedOn=east.isoformat())
+        self.assertEqual(
+            self.service.call("log_recipe", args, A)["cookedOn"], args["cookedOn"]
+        )
+        late = (east + timedelta(days=1)).isoformat()
+        with self.assertRaises(Invalid):
+            self.service.call("log_recipe", dict(args, requestId="x", cookedOn=late), A)
+        with self.assertRaises(Invalid):
+            self.service.call(
+                "log_recipe", dict(args, requestId="y", utcOffset=-720), A
+            )
 
     def test_category_change_and_manual_order(self):
         self.tool("log_recipe", **self.args)
