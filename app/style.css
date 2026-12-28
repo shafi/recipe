@@ -716,3 +716,26 @@ body:has(#tagDialog[open]) {
     flex: 1;
   }
 }
+#ingredients .item label {
+  flex: 1;
+  margin: 0;
+  font-weight: 400;
+  cursor: pointer;
+  padding: 6px 0;
+}
+#groceryActions .row {
+  margin: 8px 0 22px;
+  gap: 8px;
+}
+#groceryActions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+#groceryActions[aria-busy="true"] button {
+  cursor: progress;
+}
+@media print {
+  #groceryActions {
+    display: none;
+  }
+}

@@ -497,8 +497,54 @@ $("#add").onclick = () =>
         );
 let adapted = [],
   anchor = -1;
-function ingredients() {
-  return adapted.map((v) => v.line);
+function updateGroceryButtons() {
+  const count = document.querySelectorAll("#ingredients input:checked").length;
+  const busy = $("#groceryActions").getAttribute("aria-busy") === "true";
+  $("#addSelected").textContent = "Add selected (" + count + ")";
+  $("#addSelected").disabled = busy || count === 0;
+  $("#addAll").disabled = busy || !adapted.length;
+}
+async function addGroceries(all) {
+  const actions = $("#groceryActions");
+  if (actions.getAttribute("aria-busy") === "true") return;
+  const checks = document.querySelectorAll("#ingredients input");
+  const requested = adapted
+    .filter((_, i) => all || checks[i].checked)
+    .map((v) => v.line);
+  if (!requested.length) return;
+  actions.setAttribute("aria-busy", "true");
+  updateGroceryButtons();
+  let added = 0;
+  try {
+    const latest = await api("list?");
+    const existing = new Set(
+      latest
+        .filter((x) => x.kind === "grocery" && !x.done)
+        .map((x) => x.title.trim().toLowerCase()),
+    );
+    for (const title of requested) {
+      const key = title.trim().toLowerCase();
+      if (existing.has(key)) continue;
+      await api("save", { title, kind: "grocery" });
+      existing.add(key);
+      added++;
+    }
+    message(
+      added
+        ? "Added " +
+            added +
+            (added === 1 ? " item" : " items") +
+            " to Groceries"
+        : "Already on your grocery list",
+    );
+  } finally {
+    try {
+      await reload();
+    } finally {
+      actions.removeAttribute("aria-busy");
+      if (actions.isConnected) updateGroceryButtons();
+    }
+  }
 }
 async function shareRecipe(r) {
   const url = location.origin + "/?recipe=" + encodeURIComponent(r.id);
@@ -528,10 +574,14 @@ function show(r) {
  <h3>Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
  <div class="row"><label>Units<select id="units"><option value="original">Original</option><option value="metric">Metric</option><option value="us">US customary</option></select></label>
  <label>Scaling<select id="scaling"><option value="smart">Gentle seasoning</option><option value="linear">Proportional</option></select></label></div>
- <small>Tap a quantity to scale the whole recipe. Changes apply to this cooking session.</small>
- <div id="ingredients"></div><p id="advice" class="meta"></p>${btn("shop", "Add to groceries")}
+ <small>Tap a quantity to scale the whole recipe. Check ingredients to add just those items to Groceries.</small>
+ <div id="ingredients"></div><p id="advice" class="meta"></p><div id="groceryActions">
+ <strong>Add to groceries</strong>
+ <div class="row"><button type="button" id="addSelected" class="primary" data-action="shop" disabled>Add selected (0)</button>
+ <button type="button" id="addAll" data-action="shopAll">Add all</button></div></div>
  <h3>Directions</h3><div id="directions"></div>
  <p>${esc(r.notes)}</p><p>${esc(r.source)}</p>${btn("remove", "Delete recipe", r.id, "danger")}`);
+  $("#ingredients").onchange = updateGroceryButtons;
   $("#units").onchange = $("#scaling").onchange = () => portions(0);
   portions(0);
 }
@@ -559,9 +609,10 @@ function portions(delta) {
   $("#ingredients").innerHTML = adapted
     .map(
       (v, i) =>
-        `<div class="item"><input aria-label="Check ingredient ${i + 1}" type="checkbox" ${checks[i] ? "checked" : ""}>${v.p ? btn("quantity", v.text, i, i === anchor ? "active" : "") + "<span>" + esc(v.p.name) + (v.gentle ? " <small>· to taste</small>" : "") + "</span>" : esc(v.line)}</div>`,
+        `<div class="item"><input id="ingredient-${i}" type="checkbox" aria-label="Select ${esc(v.line)}" ${checks[i] ? "checked" : ""}>${v.p ? btn("quantity", v.text, i, i === anchor ? "active" : "") : ""}<label for="ingredient-${i}">${esc(v.p ? v.p.name : v.line)}${v.gentle ? " <small>· to taste</small>" : ""}</label></div>`,
     )
     .join("");
+  updateGroceryButtons();
   const advice = [];
   if (adapted.some((v) => v.gentle))
     advice.push(
@@ -728,28 +779,10 @@ document.addEventListener("click", async (e) => {
         await reload();
       }
       break;
-    case "shop": {
-      el.disabled = true;
-      try {
-        const existing = new Set(
-          rows
-            .filter((x) => ["pantry", "grocery"].includes(x.kind) && !x.done)
-            .map((x) => x.title.toLowerCase()),
-        );
-        const items = ingredients().filter(
-          (s, i) =>
-            !$("#ingredients").children[i].firstChild.checked &&
-            !existing.has(s.toLowerCase()),
-        );
-        for (const title of new Set(items))
-          await api("save", { title, kind: "grocery" });
-        await reload();
-        message("Added " + new Set(items).size + " grocery items");
-      } finally {
-        el.disabled = false;
-      }
+    case "shop":
+    case "shopAll":
+      await addGroceries(action === "shopAll");
       break;
-    }
     case "cook":
       try {
         lock = await navigator.wakeLock.request("screen");
