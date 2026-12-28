@@ -124,7 +124,10 @@ function modal(html) {
 }
 $("#close").onclick = () => dialog.close();
 dialog.onclose = () => {
-  if (new URLSearchParams(location.search).has("recipe"))
+  if (
+    location.pathname.startsWith("/share/") ||
+    new URLSearchParams(location.search).has("recipe")
+  )
     history.replaceState(null, "", "/");
   if ($("#personalToken")) $("#personalToken").value = "";
   document.body.append($("[role=status]"));
@@ -550,7 +553,7 @@ async function addGroceries(all) {
   }
 }
 async function shareRecipe(r) {
-  const url = location.origin + "/?recipe=" + encodeURIComponent(r.id);
+  const url = location.origin + "/share/" + encodeURIComponent(r.shareSlug);
   if (navigator.share) {
     try {
       await navigator.share({ title: r.title, url });
@@ -951,8 +954,16 @@ async function start() {
   $("#profile").disabled = false;
   await reload();
   const shared = new URLSearchParams(location.search).get("recipe");
-  if (shared) {
-    const recipe = find(shared);
+  if (shared || location.pathname.startsWith("/share/")) {
+    let recipe;
+    if (location.pathname.startsWith("/share/")) {
+      const path = location.pathname.replace(/\/$/, "");
+      recipe = rows.find(
+        (r) =>
+          r.kind === "recipe" &&
+          path === "/share/" + encodeURIComponent(r.shareSlug),
+      );
+    } else recipe = find(shared);
     if (recipe?.kind === "recipe") show(recipe);
     else {
       history.replaceState(null, "", "/");

@@ -1,4 +1,5 @@
 from agent import rpc
+from sharing import REGISTRY, attach_links
 from favorites import preference, prepare, visible
 from personal import Tokens
 from identity import Identity, attribute
@@ -49,6 +50,7 @@ def request_index(url, key, path, data, method):
 
 
 def validate(r):
+    r.pop("shareSlug", None)
     if (
         r.get("kind") not in ("recipe", "meal", "grocery", "pantry")
         or not str(r.get("title") or "").strip()
@@ -123,7 +125,9 @@ def search(q, backup=False):
     )
     while True:
         opts = dict(
-            query=query,
+            query={
+                "bool": {"must": [query], "must_not": [{"ids": {"values": [REGISTRY]}}]}
+            },
             size=100 if backup else 500,
             _source=True if backup else {"excludes": ["photo"]},
             sort=["_doc"],
@@ -258,7 +262,7 @@ class App(BaseHTTPRequestHandler):
                 slots.release()
         if p == "/health":
             return self.send(True)
-        if p.startswith("/?"):
+        if p.startswith(("/?", "/share/")):
             p = "/"
         user = self.server.identity.route(self)
         if user is None:
@@ -340,7 +344,8 @@ class App(BaseHTTPRequestHandler):
             elif p == "/tokens":
                 return self.send(tokens.list(user))
             elif p.startswith("/list?"):
-                return self.send([visible(r, user) for r in search(unquote(p[6:]))])
+                rows = [visible(r, user) for r in search(unquote(p[6:]))]
+                return self.send(attach_links(rows, es) if not p[6:] else rows)
             elif p == "/backup":
                 return self.send([visible(r, user) for r in search("", True)])
             elif re.fullmatch("/photo/[a-f0-9]{32,64}", p):

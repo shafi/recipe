@@ -63,8 +63,12 @@ class Login(unittest.TestCase):
         self.assertEqual(len(self.app.sessions), 1)
 
     def test_shared_recipe_redirect(self):
-        recipe = "b" * 32
-        handler = Mock(path="/?recipe=" + recipe, command="GET", headers={})
+        for target in ("/?recipe=" + "b" * 32, "/share/apple-pie"):
+            with self.subTest(target=target):
+                self.check_redirect(target)
+
+    def check_redirect(self, target):
+        handler = Mock(path=target, command="GET", headers={})
         self.app.route(handler)
         url, flow = handler.redirect.call_args.args
         params = parse_qs(urlsplit(url).query)
@@ -80,7 +84,7 @@ class Login(unittest.TestCase):
             ),
         ):
             self.app.route(handler)
-        self.assertEqual(handler.redirect.call_args.args[0], "/?recipe=" + recipe)
+        self.assertEqual(handler.redirect.call_args.args[0], target)
 
     def test_untrusted_return_path_ignored(self):
         handler = Mock(path="/?recipe=https://example.org", command="GET", headers={})

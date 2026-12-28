@@ -4,7 +4,7 @@ import re
 import base64, hashlib, hmac, json, secrets, time
 from http.cookies import SimpleCookie
 from threading import Lock
-from urllib.parse import urlencode, parse_qs, urlsplit
+from urllib.parse import urlencode, parse_qs, urlsplit, quote, unquote
 from urllib.request import Request, urlopen
 import jwt
 
@@ -17,6 +17,21 @@ PUBLIC_FILES = {
     "/favicon.svg": "image/svg+xml",
     "/apple-touch-icon.png": "image/png",
 }
+
+
+def recipe_target(path):
+    url = urlsplit(path)
+    if url.scheme or url.netloc:
+        return None
+    if url.path == "/":
+        ident = parse_qs(url.query).get("recipe", [""])[0]
+        if re.fullmatch("[a-f0-9]{32,64}", ident):
+            return "/?recipe=" + ident
+    if url.path.startswith("/share/"):
+        slug = unquote(url.path[7:].removesuffix("/"))
+        if re.fullmatch(r"[\w-]{1,100}", slug):
+            return "/share/" + quote(slug)
+    return None
 
 
 def cookie(name, value, seconds):
@@ -147,7 +162,7 @@ class Identity:
             name=claims.get("name") or claims["preferred_username"],
         )
 
-        if recipe and re.fullmatch("[a-f0-9]{32,64}", recipe):
+        if recipe:
             user["recipe"] = recipe
         return user
 
@@ -185,7 +200,7 @@ class Identity:
                     cookies=[cookie(FLOW, "", 0), cookie(COOKIE, "signed-out", 28800)],
                 )
             recipe = user.pop("recipe", None)
-            target = "/?recipe=" + recipe if recipe else "/"
+            target = recipe or "/"
             ttl = 8 * 3600
             self.lookup(self.sessions, key, True)
             session = self.store(self.sessions, user, ttl, 2048)
@@ -199,9 +214,9 @@ class Identity:
             return h.send(True, cookies=[cookie(COOKIE, "signed-out", 28800)])
         user = self.lookup(self.sessions, key)
         if not user:
-            if path == "/" and h.command == "GET":
-                recipe = parse_qs(urlsplit(h.path).query).get("recipe", [""])[0]
-                if re.fullmatch("[a-f0-9]{32,64}", recipe):
+            if (path == "/" or path.startswith("/share/")) and h.command == "GET":
+                recipe = recipe_target(h.path)
+                if recipe:
                     location, flow = self.login(key == "signed-out", recipe)
                     return h.redirect(location, flow)
                 return h.redirect("/login")

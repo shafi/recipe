@@ -26,7 +26,7 @@ Tap the heart on a recipe card and choose My favorites to filter the shared cook
 
 ## Cooking and searching
 
-Open a recipe and select Share. Use the device share sheet or copy the link to send it to another Saffron member. The recipient signs in through Keycloak before the saved recipe opens. Serving changes made during cooking stay on your device.
+Open a recipe and select Share. Links use a stable path like `/share/apple-pie`, with numbered suffixes for duplicates. Renaming a recipe keeps the original link. Legacy ID links also work. Use the device share sheet or copy the link to send it to another Saffron member. The recipient signs in through Keycloak before the saved recipe opens. Serving changes made during cooking stay on your device.
 
 Categories and tags have separate comma-separated fields. Open Browse to search categories and tags. Select a category and combine tags to narrow your results. Only recipes matching all selected tags are shown. Remove individual filters or use Clear all to reset the search. Search updates locally on each keystroke and adds Elasticsearch matches. Existing installations must add a text mapping for the new `labels` field.
 
