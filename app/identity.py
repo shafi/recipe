@@ -27,7 +27,11 @@ def fetch(url, form=None):
 
 
 class Identity:
-    def __init__(self, issuer, origin, client, secret):
+    def approved(self, user):
+        return bool(user and user.get("subject") in self.allowed_subjects)
+
+    def __init__(self, issuer, origin, client, secret, allowed_subjects):
+        self.allowed_subjects = frozenset(allowed_subjects.split())
         self.issuer = issuer.rstrip("/")
         self.origin = origin.rstrip("/")
         self.client = client
@@ -163,6 +167,14 @@ class Identity:
                     401,
                     "text/html",
                 )
+            if not self.approved(user):
+                self.lookup(self.sessions, key, True)
+                return h.send(
+                    b'<meta name="viewport" content="width=device-width"><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><main><h2>Approval required</h2><p>Ask the cookbook owner to approve your Keycloak account.</p><a class="btn" href="/login">Use another account</a></main>',
+                    403,
+                    "text/html",
+                    cookies=[cookie(FLOW, "", 0), cookie(COOKIE, "signed-out", 28800)],
+                )
             ttl = 8 * 3600
             self.lookup(self.sessions, key, True)
             session = self.store(self.sessions, user, ttl, 2048)
@@ -190,5 +202,3 @@ def attribute(item, user, creating):
     if creating and item.get("kind") == "recipe":
         item.update(addedBy=user["name"], addedById=user["subject"])
     return item
-
-

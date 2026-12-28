@@ -230,7 +230,7 @@ class App(BaseHTTPRequestHandler):
                         actor = tokens.authenticate(header)
                     except Exception:
                         return self.send("Token service unavailable", 503)
-                    if not actor:
+                    if not self.server.identity.approved(actor):
                         return self.send(False, 401, challenge="bearer")
                 if self.command != "POST":
                     return self.send(False, 405)
@@ -361,6 +361,7 @@ if __name__ == "__main__":
         os.environ["APP_ORIGIN"],
         os.environ["OIDC_CLIENT_ID"],
         os.environ["OIDC_CLIENT_SECRET"],
+        os.environ["OIDC_ALLOWED_SUBJECTS"],
     )
     server = ThreadingHTTPServer(("", 8080), App)
     server.identity = identity

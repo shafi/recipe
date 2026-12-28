@@ -15,13 +15,34 @@ class Login(unittest.TestCase):
         )
         with patch("app.identity.fetch", return_value=meta):
             self.app = Identity(
-                self.issuer, "https://recipes.example", "cook", "secret"
+                self.issuer, "https://recipes.example", "cook", "secret", "123"
             )
         self.app.keys = Mock()
         url, cookie = self.app.login()
         self.key = cookie.split(";")[0].split("=")[1]
         self.params = parse_qs(urlsplit(url).query)
         self.path = "/oidc/callback?code=abc&state=" + self.params["state"][0]
+
+    def test_approval(self):
+        self.assertTrue(self.app.approved({"subject": "123"}))
+        self.assertFalse(self.app.approved({"subject": "456", "name": "123"}))
+        self.assertFalse(self.app.approved(None))
+
+    def test_unapproved_callback(self):
+        handler = Mock(path="/oidc/callback", command="GET", headers={})
+        with patch.object(
+            self.app, "callback_user", return_value={"subject": "unknown"}
+        ):
+            self.app.route(handler)
+        self.assertEqual(handler.send.call_args.args[1], 403)
+        self.assertFalse(self.app.sessions)
+
+    def test_approved_callback(self):
+        handler = Mock(path="/oidc/callback", command="GET", headers={})
+        with patch.object(self.app, "callback_user", return_value={"subject": "123"}):
+            self.app.route(handler)
+        self.assertEqual(handler.redirect.call_args.args[0], "/")
+        self.assertEqual(len(self.app.sessions), 1)
 
     def test_state(self):
         with self.assertRaises(ValueError):
@@ -53,11 +74,13 @@ class Login(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.app.callback_user(self.path, self.key)
 
+
 class Attribution(unittest.TestCase):
     def test_creator_is_server_assigned(self):
         from app.identity import attribute
-        user={"subject":"abc","name":"Pat"}
-        payload={"kind":"recipe","addedBy":"Wrong","addedById":"other"}
-        created=attribute(payload.copy(),user,True)
-        self.assertEqual((created["addedBy"],created["addedById"]),("Pat","abc"))
-        self.assertEqual(attribute(payload,user,False),{"kind":"recipe"})
+
+        user = {"subject": "abc", "name": "Pat"}
+        payload = {"kind": "recipe", "addedBy": "Wrong", "addedById": "other"}
+        created = attribute(payload.copy(), user, True)
+        self.assertEqual((created["addedBy"], created["addedById"]), ("Pat", "abc"))
+        self.assertEqual(attribute(payload, user, False), {"kind": "recipe"})

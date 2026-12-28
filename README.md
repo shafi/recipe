@@ -12,7 +12,7 @@ Use Import & export to load XML or binary MacGourmet property lists or download 
 
 Use one confidential OIDC client per deployment. Register it once with Keycloak dynamic client registration using a single-use initial access token. Request the authorization code grant, client_secret_post, RS256 and the exact redirect URI `https://your-host/oidc/callback`. Supply `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` via a Kubernetes Secret. Set `OIDC_ISSUER` to the HTTPS realm URL and `APP_ORIGIN` to the HTTPS application origin. The app must be able to reach the issuer over trusted TLS. No Keycloak admin credentials are required at runtime.
 
-All signed-in realm members share the cookbook. Keep self-registration disabled. Sessions last eight hours in memory on one replica and end on pod restart. Signing out ends the Saffron session locally. The next sign-in prompts for credentials. Agent access uses its own bearer token.
+Set `OIDC_ALLOWED_SUBJECTS` to a space-separated list of approved Keycloak user IDs from the configured realm. An empty list denies all personal access. Both browser login and personal MCP tokens require an approved ID. Redeploy after changing the list. The separate service token is independent of realm accounts. Sessions last eight hours in memory on one replica and end on pod restart. Signing out ends the Saffron session locally. The next sign-in prompts for credentials. Agent access uses its own bearer token.
 
 New recipes record the signed-in creator. File imports use the importing account, including restored backups. Later edits preserve the creator. Older recipes show an unknown creator and agent additions show MCP agent.
 
