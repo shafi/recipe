@@ -73,6 +73,7 @@ class AgentTest(TestCase):
         jpeg = url(Image.new("RGB", (2000, 1000), "red"), "JPEG", exif=exif)
         es = Mock()
         call("add_recipe", dict(base, photo=jpeg), es, None)
+        self.assertIs(es.call_args.args[1]["hasPhoto"], True)
         img = stored(es)
         self.assertEqual((img.format, img.size), ("JPEG", (480, 960)))
         self.assertFalse(img.getexif())
@@ -87,6 +88,7 @@ class AgentTest(TestCase):
         es = Mock()
         call("add_recipe", dict(base, photo=""), es, None)
         self.assertNotIn("photo", es.call_args.args[1])
+        self.assertNotIn("hasPhoto", es.call_args.args[1])
 
         small = url(Image.new("RGB", (10, 10)), "JPEG")
         bad = (
@@ -106,7 +108,7 @@ class AgentTest(TestCase):
         record = {"_source": {"kind": "recipe", "photo": small}, "_seq_no": 1, "_primary_term": 1}
         es = Mock(return_value=record)
         call("update_recipe", dict(id="a" * 32, photo=""), es, None)
-        self.assertEqual(es.call_args.args[1], dict(doc=dict(photo="")))
+        self.assertEqual(es.call_args.args[1], dict(doc=dict(photo="", hasPhoto=False)))
         result = call("get_recipe", dict(id="a" * 32), es, None)
         self.assertTrue(result["hasPhoto"])
         self.assertNotIn("photo", result)
@@ -121,4 +123,4 @@ class AgentTest(TestCase):
             self.assertEqual(result["photoUrl"], "https://example.test/?photo=" + result["id"])
             record = {"_source": {"kind": "recipe"}, "_seq_no": 1, "_primary_term": 1}
             result = call("update_recipe", dict(id="a" * 32, title="Stew"), Mock(return_value=record), None)
-            self.assertEqual(result, {"id": "a" * 32, "photoUrl": "https://example.test/?photo=" + "a" * 32})
+            self.assertEqual(result, {"id": "a" * 32, "photoUrl": "https://example.test/?photo=" + "a" * 32, "hasPhoto": False})
