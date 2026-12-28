@@ -1,4 +1,5 @@
 from agent import rpc
+from personal import Tokens
 from identity import Identity, attribute
 from pathlib import Path
 import gzip, io, time
@@ -14,12 +15,31 @@ slots = threading.BoundedSemaphore(6)
 
 
 def es(path, data=None, method=None):
+    return request_index(url, os.environ["API_KEY"], path, data, method)
+
+
+def token_index(path, data=None, method=None):
+    base = os.getenv("ES", "https://localhost:9200") + "/saffron-tokens/"
+    key = Path("/secret/TOKEN_API_KEY")
+    return request_index(
+        base,
+        key.read_text().strip() if key.is_file() else os.environ["TOKEN_API_KEY"],
+        path,
+        data,
+        method,
+    )
+
+
+tokens = Tokens(token_index)
+
+
+def request_index(url, key, path, data, method):
     body = json.dumps(data, ensure_ascii=False).encode() if data is not None else None
     req = urllib.request.Request(
         url + path,
         body,
         {
-            "Authorization": "ApiKey " + os.environ["API_KEY"],
+            "Authorization": "ApiKey " + key,
             "Content-Type": "application/json",
         },
         method=method,
@@ -198,22 +218,28 @@ class App(BaseHTTPRequestHandler):
                 if tokenfile.is_file()
                 else os.getenv("MCP_TOKEN", "")
             )
-            if not token or not hmac.compare_digest(
-                self.headers.get("Authorization", "").encode(),
-                ("Bearer " + token).encode(),
-            ):
-                return self.send(False, 401, challenge="bearer")
-            if self.command != "POST":
-                return self.send(False, 405)
             if not slots.acquire(False):
                 return self.send("Busy", 503)
             try:
+                header = self.headers.get("Authorization", "")
+                actor = None
+                if not token or not hmac.compare_digest(
+                    header.encode(), ("Bearer " + token).encode()
+                ):
+                    try:
+                        actor = tokens.authenticate(header)
+                    except Exception:
+                        return self.send("Token service unavailable", 503)
+                    if not actor:
+                        return self.send(False, 401, challenge="bearer")
+                if self.command != "POST":
+                    return self.send(False, 405)
                 size = int(self.headers.get("Content-Length", "0"))
                 if not 0 < size <= 512000:
                     return self.send(False, 413)
                 if self.headers.get_content_type() != "application/json":
                     return self.send(False, 415)
-                result = rpc(json.loads(self.rfile.read(size)), es, search)
+                result = rpc(json.loads(self.rfile.read(size)), es, search, actor)
                 if result is None:
                     return self.send(b"", 202)
                 return self.send(result)
@@ -257,6 +283,12 @@ class App(BaseHTTPRequestHandler):
                 if p == "/import":
                     return self.send(restore(body, user))
                 data = json.loads(body)
+                if p == "/tokens":
+                    return self.send(tokens.create(user, data["name"], data["days"]))
+                if p == "/tokens/revoke":
+                    if not tokens.revoke(user, data["id"]):
+                        return self.send("Token not found", 404)
+                    return self.send(True)
                 if p == "/clip":
                     return self.send(clip(data))
                 ident = data.pop("id", None)
@@ -284,6 +316,8 @@ class App(BaseHTTPRequestHandler):
                     "/style.css": ("style.css", "text/css"),
                 }[p]
                 return self.send(open(file, "rb").read(), mime=mime + "; charset=utf-8")
+            elif p == "/tokens":
+                return self.send(tokens.list(user))
             elif p.startswith("/list?"):
                 return self.send(search(unquote(p[6:])))
             elif p == "/backup":

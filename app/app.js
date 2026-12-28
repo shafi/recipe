@@ -120,6 +120,7 @@ function modal(html) {
 }
 $("#close").onclick = () => dialog.close();
 dialog.onclose = () => {
+  if ($("#personalToken")) $("#personalToken").value = "";
   document.body.append($("[role=status]"));
   lock?.release();
 };
@@ -625,6 +626,34 @@ document.addEventListener("click", async (e) => {
     case "timer":
       timer();
       break;
+    case "tokens":
+      await tokenPage();
+      break;
+    case "copy": {
+      const box = document.getElementById(id);
+      try {
+        await navigator.clipboard.writeText(box.value);
+        message(
+          id === "personalToken" ? "Token copied" : "Instructions copied",
+        );
+      } catch {
+        box.focus();
+        box.select();
+        message("Select Copy to copy the text.");
+      }
+      break;
+    }
+    case "revoke":
+      if (
+        confirm(
+          "Revoke this token? Any AI using it will lose access immediately.",
+        )
+      ) {
+        await api("tokens/revoke", { id });
+        await tokenPage();
+        message("Token revoked");
+      }
+      break;
     case "logout":
       await api("logout", {});
       location.replace("/signed-out");
@@ -668,9 +697,73 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+const setupPrompt = `Register a remote MCP server named "saffron" in this AI client if you have permission to configure it. Use Streamable HTTP at ${location.origin}/mcp. Use Bearer authentication with my personal Saffron token. Let me enter the token through a secure credential field or an environment variable named SAFFRON_TOKEN. Never ask me to paste the token into chat or put it in a URL or a config file.
+
+If you cannot register servers directly, walk me through this client's settings. If it requires OAuth or cannot send a bearer token, tell me that limitation. After setup, list the available tools and verify search_recipes with a read-only search. Ask before adding or editing recipes. If the server returns a Cloudflare challenge, tell me to check my homelab connection.`;
+const expiry = (seconds) =>
+  new Date(seconds * 1000).toLocaleDateString(undefined, {
+    dateStyle: "medium",
+  });
+function instructions() {
+  return `<h3>Connect your AI</h3>
+ <p>Copy these instructions into your AI chat. Enter your token separately in the client’s secure settings.</p>
+ <textarea id="setupPrompt" aria-label="AI setup instructions" readonly>${esc(setupPrompt)}</textarea>
+ ${btn("copy", "Copy instructions", "setupPrompt")}
+ <p class="meta">Requires a client that supports Streamable HTTP and bearer tokens. If Cloudflare blocks the connection, try the homelab network or contact your administrator.</p>`;
+}
+async function tokenPage() {
+  modal(`<h2>Personal MCP tokens</h2>
+ <p>Each token can read, add and edit recipes in the shared cookbook as <strong>${esc(viewer.name)}</strong>. Create a separate token for each AI client.</p>
+ <form id="tokenForm">
+ <div class="row"><label>Token name<input name="name" placeholder="e.g. Laptop" required maxlength="64"></label>
+ <label>Expires after<select name="days"><option value="7">7 days</option><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">1 year</option></select></label></div>
+ <button class="primary" disabled>Create token</button></form>
+ <h3>Active tokens</h3><div id="tokenList">Loading…</div>${instructions()}`);
+  const form = $("#tokenForm"),
+    list = $("#tokenList"),
+    submit = form.querySelector("button");
+  const items = await api("tokens");
+  if (!dialog.open || !form.isConnected) return;
+  list.innerHTML =
+    items
+      .map(
+        (item) =>
+          `<div class="item"><span>${esc(item.name)}<br><small>Expires ${expiry(item.expires)}</small></span>${btn("revoke", "Revoke", item.id, "danger")}</div>`,
+      )
+      .join("") || '<p class="meta">No active tokens.</p>';
+  if (items.length >= 20) {
+    list.insertAdjacentHTML(
+      "afterbegin",
+      "<p>Revoke a token to create another.</p>",
+    );
+    return;
+  }
+  submit.disabled = false;
+  form.onsubmit = async (event) => {
+    event.preventDefault();
+    const name = form.elements.name.value.trim();
+    if (!name) return message("Enter a token name.");
+    submit.disabled = true;
+    try {
+      const data = await api("tokens", {
+        name,
+        days: Number(form.elements.days.value),
+      });
+      if (!dialog.open || !form.isConnected) return;
+      modal(`<h2>Token created</h2><p><strong>${esc(name)}</strong> · Expires ${expiry(data.expires)}</p>
+   <label>Personal token<input id="personalToken" readonly autocomplete="off" spellcheck="false"></label>
+   <p class="danger">Copy it now. You won’t see it again. Never paste it into chat.</p>
+   <div class="row">${btn("copy", "Copy token", "personalToken", "primary")}${btn("tokens", "Done")}</div>${instructions()}`);
+      $("#personalToken").value = data.token;
+    } finally {
+      submit.disabled = false;
+    }
+  };
+}
+
 $("#profile").onclick = () =>
   modal(
-    `<h2>Your account</h2><p>Signed in as <strong>${esc(viewer.name)}</strong> through Keycloak.</p>${btn("logout", "Sign out of Saffron")}`,
+    `<h2>Your account</h2><p>Signed in as <strong>${esc(viewer.name)}</strong> through Keycloak.</p><div class="row">${btn("tokens", "Personal MCP tokens", "", "primary")}${btn("logout", "Sign out of Saffron")}</div>`,
   );
 async function start() {
   viewer = await api("me");

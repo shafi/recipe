@@ -32,7 +32,9 @@ Gentle seasoning uses the [Kansas State Extension recommendation](https://www.ks
 
 ## Agent access
 
-Mount a separate random token at /secret/MCP_TOKEN or set MCP_TOKEN for local development. With no token the endpoint rejects access. Set MCP_ORIGIN to the exact HTTPS origin for browser clients. Only share the token with agents trusted to read and write the whole cookbook. Do not put it in a URL or commit it.
+Open your account → Personal MCP tokens. Name a token, choose its lifetime and copy it once to your client's secret store. Copy instructions provides a separate prompt for an AI chat that contains no credential. Revoke individual tokens from the same screen. Personal tokens act as their creator until revoked or expired, independently of browser logout and Keycloak account status. Revoke tokens before disabling an account.
+
+Provision a separate saffron-tokens Elasticsearch index with dynamic mapping disabled, owner as keyword and created and expires as long. Supply a read/write key restricted to that index in /secret/TOKEN_API_KEY or TOKEN_API_KEY. Only token digests and metadata are persisted. The optional shared service token still uses /secret/MCP_TOKEN or MCP_TOKEN for local development. Set MCP_ORIGIN to the exact HTTPS origin for browser clients. Only share the token with agents trusted to read and write the whole cookbook. Do not put it in a URL or commit it.
 
 Configure a Streamable HTTP client with endpoint /mcp and an Authorization header containing Bearer followed by a space and the token. The server supports MCP versions 2025-03-26, 2025-06-18 and 2025-11-25. Tools include search_recipes, get_recipe, add_recipe and update_recipe. Search supports offset pagination. Tags and categories are comma-separated strings. Ingredients and steps are newline-separated strings. No delete tool is exposed.
 

@@ -505,3 +505,17 @@ p {
     padding-inline: 2vw;
   }
 }
+#setupPrompt {
+  min-height: 10em;
+  margin-bottom: 10px;
+}
+#personalToken {
+  font-family: monospace;
+  font-size: 16px;
+}
+#tokenList .item {
+  cursor: default;
+}
+#tokenList span {
+  min-width: 0;
+}

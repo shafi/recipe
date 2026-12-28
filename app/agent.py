@@ -74,7 +74,7 @@ def public(r):
     return result
 
 
-def call(name, args, es, search):
+def call(name, args, es, search, actor=None):
     spec = next((t["inputSchema"] for t in tools if t["name"] == name), None)
     if (
         not spec
@@ -131,13 +131,18 @@ def call(name, args, es, search):
         ident = uuid.uuid4().hex
         es(
             "_create/" + ident + "?refresh=true",
-            dict(data, kind="recipe", addedBy="MCP agent", addedById="service:mcp"),
+            dict(
+                data,
+                kind="recipe",
+                addedBy=actor["name"] if actor else "MCP agent",
+                addedById=actor["subject"] if actor else "service:mcp",
+            ),
             "PUT",
         )
     return {"id": ident}
 
 
-def rpc(req, es, search):
+def rpc(req, es, search, actor=None):
     res = {"jsonrpc": "2.0", "id": None}
 
     def error(code, msg):
@@ -173,7 +178,9 @@ def rpc(req, es, search):
         result = dict(tools=tools)
     elif method == "tools/call":
         try:
-            obj = call(params.get("name"), params.get("arguments", {}), es, search)
+            obj = call(
+                params.get("name"), params.get("arguments", {}), es, search, actor
+            )
             result = dict(
                 content=[dict(type="text", text=json.dumps(obj, ensure_ascii=False))]
             )
