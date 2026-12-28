@@ -2,6 +2,10 @@
   box-sizing: border-box;
 }
 :root {
+  color-scheme: light;
+  --page: #fbfaf6;
+  --surface: white;
+  --inverse: white;
   --ink: #223e32;
   --line: #dedfd5;
   --red: #b74626;
@@ -9,7 +13,7 @@
 }
 body {
   margin: 0;
-  background: #fbfaf6;
+  background: var(--page);
   color: var(--ink);
   font:
     16px/1.55 system-ui,
@@ -71,7 +75,7 @@ select,
   font: inherit;
   color: inherit;
   border: 1px solid var(--line);
-  background: white;
+  background: var(--surface);
   padding: 11px 15px;
   border-radius: 11px;
   min-width: 0;
@@ -89,7 +93,7 @@ button:hover,
 }
 .primary,
 .active {
-  color: white;
+  color: var(--inverse);
   background: var(--ink);
   border-color: transparent;
 }
@@ -112,7 +116,7 @@ main {
 }
 input[type="search"] {
   flex: 1;
-  background: white
+  background: var(--surface)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%2368746b' stroke-width='2' fill='none'%3E%3Ccircle cx='10' cy='10' r='7'/%3E%3Cpath d='m15 15 7 7'/%3E%3C/svg%3E")
     no-repeat 16px center/20px;
   padding-left: 48px;
@@ -124,7 +128,7 @@ input[type="search"] {
 }
 .card {
   position: relative;
-  background: white;
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 18px;
   overflow: hidden;
@@ -193,6 +197,7 @@ small,
   color: var(--ink);
 }
 dialog {
+  background: var(--surface);
   border: 0;
   border-radius: 22px;
   padding: 0;
@@ -278,7 +283,7 @@ p {
   transform: translateX(-50%);
   padding: 14px 20px;
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
   border-radius: 14px;
   z-index: 10;
   width: max-content;
@@ -289,13 +294,13 @@ p {
   bottom: auto;
   background: var(--red);
 }
-@media (max-width: 860px) {
+@media (max-width: 970px) {
   nav {
     position: fixed;
     bottom: 0;
     left: 0;
     right: 0;
-    background: white;
+    background: var(--surface);
     z-index: 5;
     border-top: 1px solid var(--line);
     justify-content: space-around;
@@ -401,7 +406,7 @@ p {
   height: 42px;
   padding: 0;
   background: var(--ink);
-  color: white;
+  color: var(--inverse);
 }
 .byline {
   display: block;
@@ -431,5 +436,72 @@ p {
   #profile {
     width: 36px;
     height: 36px;
+  }
+}
+#theme {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border-radius: 50%;
+}
+#theme[aria-pressed="false"] .sun,
+#theme[aria-pressed="true"] .moon {
+  display: none;
+}
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #121b18;
+    --surface: #1c2924;
+    --inverse: #10251b;
+    --ink: #deefe2;
+    --line: #43584d;
+    --red: #ff9b78;
+    --muted: #b0c4b8;
+  }
+  [data-theme="dark"] header,
+  [data-theme="dark"] .heart,
+  [data-theme="dark"] #close {
+    background: var(--surface);
+  }
+  [data-theme="dark"] .brand svg {
+    fill: var(--red);
+  }
+  [data-theme="dark"] nav .active,
+  [data-theme="dark"] .step b,
+  [data-theme="dark"] .picture {
+    background: #30493c;
+  }
+  [data-theme="dark"] .welcome {
+    background: #20332a;
+  }
+  [data-theme="dark"] .welcome p,
+  [data-theme="dark"] .placeholder,
+  [data-theme="dark"] input::placeholder {
+    color: var(--muted);
+  }
+  [data-theme="dark"] dialog::backdrop {
+    background: #020605cc;
+  }
+  [data-theme="dark"] dialog input:not([type="checkbox"]),
+  [data-theme="dark"] dialog textarea,
+  [data-theme="dark"] dialog select {
+    background: var(--page);
+  }
+}
+@media (max-width: 425px) {
+  #theme {
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (max-width: 370px) {
+  .brand svg {
+    display: none;
+  }
+  header {
+    padding-inline: 2vw;
   }
 }

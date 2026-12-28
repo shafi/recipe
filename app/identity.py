@@ -141,10 +141,13 @@ class Identity:
         key = read_cookie(h, COOKIE)
         if path == "/signed-out":
             return h.send(
-                b'<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/style.css"><main><h2>Signed out of Saffron</h2><p>Your Keycloak session may still be active.</p><a class="btn" href="/login">Sign in again</a></main>',
+                b'<meta name="viewport" content="width=device-width"><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><main><h2>Signed out of Saffron</h2><p>Your Keycloak session may still be active.</p><a class="btn" href="/login">Sign in again</a></main>',
                 200,
                 "text/html",
             )
+        if path == "/theme.js" and h.command == "GET":
+            with open("theme.js", "rb") as script:
+                return h.send(script.read(), mime="text/javascript")
         if path == "/style.css" and h.command == "GET":
             return h.send(open("style.css", "rb").read(), mime="text/css")
         if path == "/login" and h.command == "GET":
