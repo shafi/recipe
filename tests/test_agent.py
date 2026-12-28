@@ -110,3 +110,15 @@ class AgentTest(TestCase):
         result = call("get_recipe", dict(id="a" * 32), es, None)
         self.assertTrue(result["hasPhoto"])
         self.assertNotIn("photo", result)
+
+    def test_photo_link(self):
+        import os
+        from unittest.mock import patch
+
+        base = dict(title="Soup", ingredients="1 cup water", steps="Heat")
+        with patch.dict(os.environ, {"APP_ORIGIN": "https://example.test"}):
+            result = call("add_recipe", base, Mock(), None)
+            self.assertEqual(result["photoUrl"], "https://example.test/?photo=" + result["id"])
+            record = {"_source": {"kind": "recipe"}, "_seq_no": 1, "_primary_term": 1}
+            result = call("update_recipe", dict(id="a" * 32, title="Stew"), Mock(return_value=record), None)
+            self.assertEqual(result, {"id": "a" * 32, "photoUrl": "https://example.test/?photo=" + "a" * 32})
