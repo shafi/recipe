@@ -236,6 +236,108 @@ ${mine && l.score ? `<h3>#${l.rank} in ${esc(l.category)}</h3><form id="editScor
     if (id && dialog.open) await openLog(id, focus);
     if (tab === "social") await load(true);
   }
+  const ranges = { all: "All time", year: "This year", 30: "Last 30 days" };
+  function bars(title, items, label = (i) => i.label, action) {
+    if (!items.some((i) => i.count)) return "";
+    const max = Math.max(...items.map((i) => i.count));
+    return `<h3>${title}</h3>${items
+      .map(
+        (i) =>
+          `<div class="statBar"><span>${action && find(i.key) ? button(label(i), action, i.key, "linkish") : esc(label(i))}</span><b>${i.count}</b><i style="width:${(100 * i.count) / max}%"></i></div>`,
+      )
+      .join("")}`;
+  }
+  async function stats(range = "all") {
+    const args =
+      range === "year"
+        ? { from: date().slice(0, 4) + "-01-01", to: date() }
+        : range === "30"
+          ? { from: date(-29), to: date() }
+          : {};
+    const tabs = `<div class="row">${Object.entries(ranges)
+      .map(([k, v]) => button(v, "stats", k, k === range ? "active" : ""))
+      .join("")}</div>`;
+    modal(`<h2>My cooking stats</h2>${tabs}<p>Loading your stats…</p>`);
+    let s;
+    try {
+      s = await request("get_my_stats", args);
+    } catch (e) {
+      return modal(
+        `<h2>My cooking stats</h2>${tabs}<p>${esc(e.message)}</p>${button("Try again", "stats", range)}`,
+      );
+    }
+    if (!dialog.open) return;
+    if (!s.cooks)
+      return modal(
+        `<h2>My cooking stats</h2>${tabs}<h3>Nothing cooked yet</h3><p>Open a recipe and choose Log recipe. Your stats appear here once you log a cook${range === "all" ? "" : " in this period"}.</p>`,
+      );
+    const month = (m) =>
+      local(m + "-01").toLocaleDateString(undefined, {
+        month: "long",
+        year: "numeric",
+      });
+    const tile = (label, value) =>
+      value === null || value === undefined
+        ? ""
+        : `<div class="statTile"><b>${esc(String(value))}</b><small>${esc(label)}</small></div>`;
+    modal(`<h2>My cooking stats</h2>${tabs}
+<div class="statGrid">${[
+      tile("Cooks", s.cooks),
+      tile("Recipes", s.recipes),
+      tile("New recipes tried", s.newRecipes),
+      tile("Repeat cooks", s.repeats),
+      tile("Favorite cooking day", s.favoriteWeekday),
+      tile("Busiest month", month(s.busiestMonth)),
+      tile(
+        "Longest weekly streak",
+        s.longestWeeklyStreak +
+          (s.longestWeeklyStreak === 1 ? " week" : " weeks"),
+      ),
+      tile("Average score", s.averageScore?.toFixed(1)),
+      tile("Categories", s.categoriesCooked),
+      tile("Different ingredients", s.distinctIngredients),
+      tile("Ingredients used", s.ingredientUses),
+      tile("Pictures", s.pictures),
+    ].join("")}</div>
+${bars("By category", s.byCategory)}
+${bars("By meal", s.byMeal, (i) => meals[i.key])}
+${bars("Favorite ingredients", s.topIngredients)}
+${bars("Most cooked", s.mostCooked, (i) => i.label, "recipe")}
+${bars("By day of the week", s.byWeekday, (i) => i.key)}
+${
+  s.topByCategory.length
+    ? `<h3>Top recipe in each category</h3>${s.topByCategory
+        .map(
+          (t) =>
+            `<div class="item"><span>${esc(t.category)}</span>${find(t.recipeId) ? button(t.title, "recipe", t.recipeId, "linkish") : esc(t.title)} <b class="scorePill">${t.score.toFixed(1)}</b></div>`,
+        )
+        .join("")}<p>${Object.entries(bands)
+        .map(([k, v]) => esc(v) + ": " + s.reactions[k])
+        .join(" · ")}</p>`
+    : ""
+}
+<h3>Categories you've cooked</h3>${s.firstCooked
+      .map(
+        (c) =>
+          `<div class="item"><span>${esc(c.category)}</span><small>First cooked ${c.cookedOn}${c.new && range !== "all" ? " · New" : ""}</small></div>`,
+      )
+      .join("")}
+<h3>Cooking together</h3><div class="statGrid">${[
+      tile("Cooks with company", s.sharedCooks),
+      tile("Tagged by others", s.taggedCooks),
+      tile("Hearts received", s.heartsReceived),
+      tile("Hearts given", s.heartsGiven),
+      tile("Comments received", s.commentsReceived),
+      tile("Comments given", s.commentsGiven),
+    ].join("")}</div>
+${bars("Cooked with most", s.companions)}
+${bars("Your labels", s.topLabels)}
+<h3>Your cookbook</h3><div class="statGrid">${[
+      tile("Recipes you added (all time)", s.recipesAdded),
+      tile("Cooks of them by others", s.cookedByOthers),
+    ].join("")}</div>
+${bars("Your recipes others cook most", s.popularAdded, (i) => i.label, "recipe")}`);
+  }
   const local = (d) => new Date(d + "T12:00:00");
   function shift(d, n, month = false) {
     const dt = local(d);
@@ -318,6 +420,8 @@ ${mine && l.score ? `<h3>#${l.rank} in ${esc(l.category)}</h3><form id="editScor
       switch (action) {
         case "new":
           return await startLog(current);
+        case "stats":
+          return await stats(key || "all");
         case "mode":
           mode = key;
           return paint();
@@ -376,5 +480,5 @@ ${mine && l.score ? `<h3>#${l.rank} in ${esc(l.category)}</h3><form id="editScor
       b.disabled = false;
     }
   });
-  return { load, openLog };
+  return { load, openLog, stats };
 })();

@@ -184,6 +184,14 @@ social_tools = [
         dict(**log_id, text=text),
         ["logId", "text"],
     ),
+    tool(
+        "get_my_stats",
+        "Your own cooking stats for logs cooked in an optional inclusive YYYY-MM-DD from/to range. recipesAdded and firstCooked dates are all time."
+        + guidance,
+        {"from": text, "to": text},
+        [],
+        True,
+    ),
 ]
 tools.extend(social_tools)
 

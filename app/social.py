@@ -7,9 +7,11 @@ from urllib.error import HTTPError
 if __package__:
     from .favorites import account_key
     from .ranking import Invalid, require, place, remove, scores, set_score
+    from .stats import compute, ingredient_names
 else:
     from favorites import account_key
     from ranking import Invalid, require, place, remove, scores, set_score
+    from stats import compute, ingredient_names
 
 
 def day(value):
@@ -67,7 +69,11 @@ def validate_details(args, members, owner):
 
 
 def view(doc, log, ratings, detail=False):
-    result = {k: v for k, v in log.items() if k not in ("comments", "hearts", "photos")}
+    result = {
+        k: v
+        for k, v in log.items()
+        if k not in ("comments", "hearts", "photos", "ingredients")
+    }
     result.update(
         owner=doc["owner"],
         name=doc["name"],
@@ -79,6 +85,23 @@ def view(doc, log, ratings, detail=False):
     if detail:
         result.update(hearts=log["hearts"], comments=log["comments"])
     return result
+
+
+def backfill(doc, recipes, ratings):
+    """Snapshot ingredients and category on logs saved before stats existed."""
+    changed = False
+    for log in doc["logs"].values():
+        recipe = recipes.get(log["recipeId"], {})
+        if "ingredients" not in log:
+            log["ingredients"] = ingredient_names(recipe.get("ingredients"))
+            changed = True
+        if "category" not in log:
+            tags = [t.strip() for t in str(recipe.get("tags") or "").split(",")]
+            log["category"] = ratings.get(log["recipeId"], {}).get("category") or next(
+                (t for t in tags if t), "Uncategorized"
+            )
+            changed = True
+    return changed
 
 
 class Social:
@@ -145,9 +168,9 @@ class Social:
             "Supply a valid recipeId.",
         )
         try:
-            recipe = self.recipes("_doc/" + rid + "?_source_includes=kind,title,tags")[
-                "_source"
-            ]
+            recipe = self.recipes(
+                "_doc/" + rid + "?_source_includes=kind,title,tags,ingredients"
+            )["_source"]
         except HTTPError as e:
             e.close()
             if e.code != 404:
@@ -262,6 +285,23 @@ class Social:
                 key=lambda l: (l["cookedOn"], l["createdAt"], l["id"]), reverse=True
             )
             return dict(logs=logs, members=members, me=me)
+        if name == "get_my_stats":
+            for key in ("from", "to"):
+                if key in a:
+                    day(a[key])
+            recipes = self.all_recipes()
+            ratings = scores(doc["order"])
+            if backfill(doc, recipes, ratings):
+                self.commit(doc, hits.get(me))
+            return compute(
+                me,
+                user["subject"],
+                docs,
+                recipes,
+                ratings,
+                a.get("from", ""),
+                a.get("to", "9999-12-31"),
+            )
         rid = a.get("recipeId")
         if name in ("preview_ranking", "log_recipe", "set_recipe_score"):
             order = doc["order"]
@@ -309,6 +349,8 @@ class Social:
                 notes="",
                 companionIds=[],
                 mealType="",
+                category=result["category"],
+                ingredients=ingredient_names(recipe.get("ingredients")),
             )
             log.update(validate_details(a, members, me))
             log["photos"] = self.pictures(a.get("photos", []), [])
@@ -369,6 +411,23 @@ class Social:
         return (
             True if name == "delete_log" else view(doc, log, scores(doc["order"]), True)
         )
+
+    def all_recipes(self):
+        result = {}
+        while True:
+            hits = self.recipes(
+                "_search",
+                dict(
+                    query={"term": {"kind": "recipe"}},
+                    _source=["title", "tags", "ingredients", "addedById"],
+                    size=500,
+                    sort=["_doc"],
+                    **({"from": len(result)} if result else {}),
+                ),
+            )["hits"]["hits"]
+            result.update((h["_id"], h["_source"]) for h in hits)
+            if len(hits) < 500:
+                return result
 
     def saved(self, doc, lid):
         origin = os.getenv("APP_ORIGIN", "https://recipes.shafi.org")
