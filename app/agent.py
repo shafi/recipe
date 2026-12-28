@@ -35,7 +35,7 @@ fields = {
     "photo": {
         "type": "string",
         "maxLength": 480000,
-        "description": "Optional base64 data URL, data:image/jpeg;base64,... or data:image/png;base64,... Resize to at most 960px and keep under about 350 KB. On update, an empty string removes the photo.",
+        "description": "Optional base64 data URL, data:image/jpeg;base64,... or data:image/png;base64,... Resize to at most 960px and keep under about 350 KB. The whole request must stay under 512 KB. On update, an empty string removes the photo.",
     },
 }
 signatures = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n"}
