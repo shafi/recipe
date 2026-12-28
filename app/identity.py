@@ -10,6 +10,13 @@ import jwt
 
 COOKIE = "__Host-saffron"
 FLOW = "__Host-saffron-login"
+PUBLIC_FILES = {
+    "/theme.js": "text/javascript",
+    "/style.css": "text/css",
+    "/favicon.ico": "image/x-icon",
+    "/favicon.svg": "image/svg+xml",
+    "/apple-touch-icon.png": "image/png",
+}
 
 
 def cookie(name, value, seconds):
@@ -153,11 +160,9 @@ class Identity:
                 200,
                 "text/html",
             )
-        if path == "/theme.js" and h.command == "GET":
-            with open("theme.js", "rb") as script:
-                return h.send(script.read(), mime="text/javascript")
-        if path == "/style.css" and h.command == "GET":
-            return h.send(open("style.css", "rb").read(), mime="text/css")
+        if path in PUBLIC_FILES and h.command == "GET":
+            with open(path[1:], "rb") as asset:
+                return h.send(asset.read(), mime=PUBLIC_FILES[path])
         if path == "/login" and h.command == "GET":
             location, flow = self.login(read_cookie(h, COOKIE) == "signed-out")
             return h.redirect(location, flow)
