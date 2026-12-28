@@ -852,3 +852,118 @@ main footer {
     display: none;
   }
 }
+.socialTabs {
+  margin: 1em auto;
+}
+.socialTabs .row {
+  gap: 4px;
+}
+.cookStream {
+  max-width: 760px;
+  margin: auto;
+}
+.logCard,
+.rankLine {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.logTitle {
+  font-size: 1.35rem;
+  font-family: Georgia, serif;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 8px 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.scorePill,
+.rankLine {
+  color: var(--red);
+  font-weight: 700;
+}
+.plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cookPictures {
+  display: flex;
+  gap: 6px;
+  overflow: auto;
+}
+.cookPictures img {
+  max-width: 100%;
+  max-height: 380px;
+  border-radius: 12px;
+  object-fit: contain;
+}
+.logChoices,
+.duel {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.duel {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.duel button,
+.logChoices button {
+  padding: 22px 10px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.duel img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.cookMonth {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  margin: 16px auto;
+  text-align: center;
+}
+.cookMonth > div {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-height: 94px;
+}
+.cookMonth button {
+  display: block;
+  width: 100%;
+  border: none;
+  font-size: 13px;
+  padding: 6px 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cookMonth .miniCook {
+  color: var(--red);
+  background: var(--page);
+  margin-bottom: 2px;
+}
+#cookLog input {
+  min-width: 0;
+  max-width: 100%;
+}
+@media (max-width: 420px) {
+  nav button {
+    font-size: 12px;
+    padding: 12px 3px;
+  }
+  .cookMonth button {
+    font-size: 11px;
+  }
+  .socialTabs button {
+    padding: 10px 7px;
+  }
+}

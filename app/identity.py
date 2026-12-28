@@ -24,6 +24,9 @@ def recipe_target(path):
     if url.scheme or url.netloc:
         return None
     if url.path == "/":
+        log = parse_qs(url.query).get("log", [""])[0]
+        if re.fullmatch("[0-9a-f]{64}", log):
+            return "/?log=" + log
         ident = parse_qs(url.query).get("recipe", [""])[0]
         if re.fullmatch("[a-f0-9]{32,64}", ident):
             return "/?recipe=" + ident
@@ -222,6 +225,11 @@ class Identity:
                 return h.redirect("/login")
             return h.send("Sign in again", 401)
         if path == "/me":
+            if hasattr(self, "register_member"):
+                try:
+                    self.register_member(user)
+                except Exception as err:
+                    print("Member registration failed", type(err).__name__, flush=True)
             return h.send({"name": user["name"], "subject": user["subject"]})
         return user
 

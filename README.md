@@ -68,3 +68,13 @@ Run `node --test tests/cooking.test.js` for scaling and direction tests.
 ### Feedback
 
 Signed-in users can choose **Send feedback** from the account menu or page footer. Reports are public in shafi/recipe. Saffron sends only the title and details. For direct submission, mount a fine-grained GitHub token at `/secret/FEEDBACK_TOKEN` using the existing `recipes` Kubernetes Secret. Limit repository access to shafi/recipe and grant Issues read/write. Issues appear under the token owner's account. Without the token, users finish submission on GitHub themselves.
+
+### Cooking logs and Social
+
+Choose **Log recipe** on a recipe, answer the ranking questions, and save to share with all signed-in members. Each member has a separate ranking per category. The recipe’s shared star rating is independent. The feed and Day, Week and Month views use the date entered by the cook. Open a log to comment, edit your own details or score, or remove your companion tag.
+
+Personal MCP tokens support preview_ranking, log_recipe, update_log, set_recipe_score, list_logs, search_members, remove_my_tag, get_log, heart_log and comment_on_log. Use a unique requestId for each cook and reuse it on retries. Provide cookedOn as YYYY-MM-DD and utcOffset in minutes east of UTC when local dates differ. Add pictures in the app via the saved link.
+
+The dedicated saffron-logs Elasticsearch index maps owner as a keyword with dynamic mapping off. Mount its read/write key as /secret/LOG_API_KEY. Member documents contain logs, comments, hearts and ordered rankings. Conditional writes retry conflicts. JPEGs are stored separately by content hash. Removing a picture drops its reference. Unreferenced image documents remain in storage.
+
+JSON backups include social and socialPhoto records. Ordinary imports skip these so members cannot impersonate each other. For disaster recovery, an administrator can restore trusted backups into an empty saffron-logs index while the app is offline. Index each social record’s data using data.owner as its ID and each socialPhoto record’s data using key as its ID. Keep the original Keycloak subject IDs.

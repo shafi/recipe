@@ -12,6 +12,7 @@ const tabs = {
   meal: "Meal plan",
   grocery: "Groceries",
   pantry: "Pantry",
+  social: "Social",
 };
 const dialog = $("dialog"),
   panel = $("article"),
@@ -73,6 +74,16 @@ function message(text) {
   clearTimeout(notice);
   notice = setTimeout(() => (box.hidden = true), 4500);
 }
+async function resizePhoto(file) {
+  let img = await createImageBitmap(file);
+  let c = document.createElement("canvas"),
+    k = Math.min(1, 960 / Math.max(img.width, img.height));
+  c.width = img.width * k;
+  c.height = img.height * k;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  img.close();
+  return c.toDataURL("image/jpeg", 0.78);
+}
 async function api(path, data) {
   let body =
     data === undefined
@@ -129,6 +140,7 @@ $("#close").onclick = () => dialog.close();
 dialog.onclose = () => {
   if (
     location.pathname.startsWith("/share/") ||
+    new URLSearchParams(location.search).has("log") ||
     new URLSearchParams(location.search).has("recipe")
   )
     history.replaceState(null, "", "/");
@@ -368,6 +380,8 @@ function render() {
       category ||
       creator
     );
+  $("#add").hidden = tab === "social";
+  if (tab === "social") return Social.load();
   let list = rows.filter((r) => r.kind === tab);
   if (tab === "recipe") {
     list = matchingRecipes(tagFilter);
@@ -526,13 +540,7 @@ function edit(r = {}) {
       data.labels = [...new Set(labels(data))].join(", ");
       tagFilter.clear();
       if (file.size) {
-        let img = await createImageBitmap(file);
-        let c = document.createElement("canvas"),
-          k = Math.min(1, 960 / Math.max(img.width, img.height));
-        c.width = img.width * k;
-        c.height = img.height * k;
-        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-        data.photo = c.toDataURL("image/jpeg", 0.78);
+        data.photo = await resizePhoto(file);
         data.hasPhoto = true;
       }
       search.value = "";
@@ -660,7 +668,7 @@ function show(r) {
   anchor = -1;
   modal(`<h2>${esc(r.title)}</h2><p class="byline">${esc(byline(r))}</p><p class="meta">${esc([r.tags, r.time, ...labels(r).map((t) => "#" + t)].filter(Boolean).join(" · "))}</p>
  ${r.hasPhoto ? `<img class="picture" src="/photo/${r.id}" alt="">` : ""}
- <div class="row"><button type="button" class="share" data-action="share" title="Share link with Saffron members"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg>Share</button>${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
+ <div class="row"><button type="button" class="share" data-action="share" title="Share link with Saffron members"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg>Share</button><button type="button" class="primary" data-social="new">Log recipe</button>${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
  <h3 id="ingredientHeading">Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
  <div class="row"><label>Units<select id="units"><option value="original">Original</option><option value="metric">Metric</option><option value="us">US customary</option></select></label>
  <label>Scaling<select id="scaling"><option value="smart">Gentle seasoning</option><option value="linear">Proportional</option></select></label></div>
@@ -1089,7 +1097,10 @@ function feedbackForm() {
       const result = await api("feedback", data);
       if (!form.isConnected || !dialog.open) return;
       if (result.manual) {
-        const params = new URLSearchParams({ title: data.title, body: data.details });
+        const params = new URLSearchParams({
+          title: data.title,
+          body: data.details,
+        });
         status.innerHTML = `Direct submission isn’t configured. <a target="_blank" rel="noopener">Review and submit on GitHub</a> with your GitHub account.`;
         status.querySelector("a").href = issues + "/new?" + params;
         form.oninput = () => (status.textContent = "");
@@ -1173,6 +1184,12 @@ async function start() {
   $("#profile").title = viewer.name;
   $("#profile").disabled = false;
   await reload();
+  const log = new URLSearchParams(location.search).get("log");
+  if (log) {
+    tab = "social";
+    render();
+    return Social.openLog(log);
+  }
   const shared = new URLSearchParams(location.search).get("recipe");
   if (shared || location.pathname.startsWith("/share/")) {
     let recipe;

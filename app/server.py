@@ -1,4 +1,5 @@
 import feedback
+from social import Social, Invalid
 from agent import rpc
 from sharing import REGISTRY, attach_links
 from favorites import preference, prepare, visible
@@ -50,6 +51,16 @@ def request_index(url, key, path, data, method):
     return json.load(urllib.request.urlopen(req, timeout=45, context=ctx))
 
 
+def log_index(path, data=None, method=None):
+    base = os.getenv("ES", "https://localhost:9200") + "/saffron-logs/"
+    return request_index(
+        base, Path("/secret/LOG_API_KEY").read_text().strip(), path, data, method
+    )
+
+
+social = Social(log_index, es)
+
+
 def validate(r):
     r.pop("shareSlug", None)
     if (
@@ -74,6 +85,9 @@ def restore(body, user):
     )
     added = skipped = 0
     for item in items:
+        if item.get("kind") in ("social", "socialPhoto"):
+            skipped += 1
+            continue
         attribute(item, user, False)
         prepare(item, user, True)
         ident = (
@@ -246,7 +260,9 @@ class App(BaseHTTPRequestHandler):
                     return self.send(False, 413)
                 if self.headers.get_content_type() != "application/json":
                     return self.send(False, 415)
-                result = rpc(json.loads(self.rfile.read(size)), es, search, actor)
+                result = rpc(
+                    json.loads(self.rfile.read(size)), es, search, actor, social
+                )
                 if result is None:
                     return self.send(b"", 202)
                 return self.send(result)
@@ -280,7 +296,9 @@ class App(BaseHTTPRequestHandler):
                 body = self.rfile.read(size)
                 if len(body) != size:
                     raise ValueError()
-                if re.fullmatch("/chunk/(save|import)/[a-f0-9-]{36}/[0-9]+/[01]", p):
+                if re.fullmatch(
+                    "/chunk/(save|import|social)/[a-f0-9-]{36}/[0-9]+/[01]", p
+                ):
                     p, body = chunk(p, body)
                     if p is None:
                         return self.send(True)
@@ -292,6 +310,8 @@ class App(BaseHTTPRequestHandler):
                 if p == "/import":
                     return self.send(restore(body, user))
                 data = json.loads(body)
+                if p == "/social":
+                    return self.send(social.call(data["action"], data["args"], user))
                 if p == "/feedback":
                     return self.send(*feedback.submit(user["subject"], data))
                 if p == "/tokens":
@@ -309,6 +329,13 @@ class App(BaseHTTPRequestHandler):
                 if not re.fullmatch("[a-f0-9]{32,64}", ident):
                     raise ValueError()
                 if p == "/delete":
+                    if (
+                        es("_doc/" + ident + "?_source_includes=kind")["_source"].get(
+                            "kind"
+                        )
+                        == "recipe"
+                    ):
+                        social.delete_recipe(ident)
                     return self.send(
                         es("_doc/" + ident + "?refresh=true", method="DELETE")
                     )
@@ -336,10 +363,11 @@ class App(BaseHTTPRequestHandler):
                     else:
                         es("_update/" + ident + "?refresh=true", dict(doc=data))
                     return self.send(ident)
-            elif p in ("/", "/app.js", "/cooking.js", "/style.css"):
+            elif p in ("/", "/app.js", "/social.js", "/cooking.js", "/style.css"):
                 file, mime = {
                     "/": ("index.html", "text/html"),
                     "/cooking.js": ("cooking.js", "text/javascript"),
+                    "/social.js": ("social.js", "text/javascript"),
                     "/app.js": ("app.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css"),
                 }[p]
@@ -350,7 +378,13 @@ class App(BaseHTTPRequestHandler):
                 rows = [visible(r, user) for r in search(unquote(p[6:]))]
                 return self.send(attach_links(rows, es) if not p[6:] else rows)
             elif p == "/backup":
-                return self.send([visible(r, user) for r in search("", True)])
+                return self.send(
+                    [visible(r, user) for r in search("", True)] + list(social.backup())
+                )
+            elif re.fullmatch("/log-photo/[0-9a-f]{64}/[0-9a-f]{64}/[0-5]", p):
+                return self.send(
+                    social.photo(*p.split("/")[2:4], int(p[-1])), mime="image/jpeg"
+                )
             elif re.fullmatch("/photo/[a-f0-9]{32,64}", p):
                 photo = es("_doc/" + p[7:])["_source"].get("photo", "")
                 if photo.startswith("data:image/"):
@@ -364,6 +398,8 @@ class App(BaseHTTPRequestHandler):
                     )
                 return self.send(b"", 204)
             self.send(False, 404)
+        except Invalid as err:
+            self.send(str(err), 400)
         except Exception as err:
             print(type(err).__name__, getattr(err, "code", ""), flush=True)
             self.send(
@@ -391,6 +427,7 @@ if __name__ == "__main__":
         os.environ["OIDC_CLIENT_ID"],
         os.environ["OIDC_CLIENT_SECRET"],
     )
+    identity.register_member = social.register
     server = ThreadingHTTPServer(("", 8080), App)
     server.identity = identity
     server.serve_forever()
