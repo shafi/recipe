@@ -256,6 +256,8 @@ class App(BaseHTTPRequestHandler):
                 slots.release()
         if p == "/health":
             return self.send(True)
+        if p.startswith("/?"):
+            p = "/"
         user = self.server.identity.route(self)
         if user is None:
             return

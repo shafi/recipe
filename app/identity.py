@@ -1,5 +1,6 @@
 """OIDC authorization code flow for the single-replica cookbook."""
 
+import re
 import base64, hashlib, hmac, json, secrets, time
 from http.cookies import SimpleCookie
 from threading import Lock
@@ -68,7 +69,7 @@ class Identity:
             expiry, value = (table.pop if consume else table.get)(key, (0, None))
         return value if expiry > time.monotonic() else None
 
-    def login(self, reauth=False):
+    def login(self, reauth=False, recipe=None):
         state = secrets.token_urlsafe(32)
         nonce = secrets.token_urlsafe(32)
         verifier = secrets.token_urlsafe(48)
@@ -77,7 +78,7 @@ class Identity:
             .decode()
             .rstrip("=")
         )
-        key = self.store(self.pending, (state, nonce, verifier), 600, 1024)
+        key = self.store(self.pending, (state, nonce, verifier, recipe), 600, 1024)
         query = urlencode(
             dict(
                 client_id=self.client,
@@ -101,7 +102,7 @@ class Identity:
         request = self.lookup(self.pending, flow, True)
         if not request:
             raise ValueError("Expired login")
-        state, nonce, verifier = request
+        state, nonce, verifier, recipe = request
         if not hmac.compare_digest(state, params["state"][0]) or params.get(
             "iss", [self.issuer]
         ) != [self.issuer]:
@@ -134,10 +135,14 @@ class Identity:
         groups = claims.get("saffron_groups")
         if not isinstance(groups, list) or "/saffron" not in groups:
             return None
-        return dict(
+        user = dict(
             subject=claims["sub"],
             name=claims.get("name") or claims["preferred_username"],
         )
+
+        if recipe and re.fullmatch("[a-f0-9]{32,64}", recipe):
+            user["recipe"] = recipe
+        return user
 
     def route(self, h):
         path = urlsplit(h.path).path
@@ -174,10 +179,12 @@ class Identity:
                     "text/html",
                     cookies=[cookie(FLOW, "", 0), cookie(COOKIE, "signed-out", 28800)],
                 )
+            recipe = user.pop("recipe", None)
+            target = "/?recipe=" + recipe if recipe else "/"
             ttl = 8 * 3600
             self.lookup(self.sessions, key, True)
             session = self.store(self.sessions, user, ttl, 2048)
-            return h.redirect("/", cookie(FLOW, "", 0), cookie(COOKIE, session, ttl))
+            return h.redirect(target, cookie(FLOW, "", 0), cookie(COOKIE, session, ttl))
         if (
             path == "/logout"
             and h.command == "POST"
@@ -188,6 +195,10 @@ class Identity:
         user = self.lookup(self.sessions, key)
         if not user:
             if path == "/" and h.command == "GET":
+                recipe = parse_qs(urlsplit(h.path).query).get("recipe", [""])[0]
+                if re.fullmatch("[a-f0-9]{32,64}", recipe):
+                    location, flow = self.login(key == "signed-out", recipe)
+                    return h.redirect(location, flow)
                 return h.redirect("/login")
             return h.send("Sign in again", 401)
         if path == "/me":

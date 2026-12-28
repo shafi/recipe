@@ -62,6 +62,31 @@ class Login(unittest.TestCase):
         self.assertEqual(handler.redirect.call_args.args[0], "/")
         self.assertEqual(len(self.app.sessions), 1)
 
+    def test_shared_recipe_redirect(self):
+        recipe = "b" * 32
+        handler = Mock(path="/?recipe=" + recipe, command="GET", headers={})
+        self.app.route(handler)
+        url, flow = handler.redirect.call_args.args
+        params = parse_qs(urlsplit(url).query)
+        handler.path = "/oidc/callback?code=test&state=" + params["state"][0]
+        handler.headers = {"Cookie": flow.split(";")[0]}
+        with patch("app.identity.fetch", return_value={"id_token": "test"}), patch(
+            "app.identity.jwt.decode",
+            return_value=dict(
+                sub="1",
+                name="Pat",
+                nonce=params["nonce"][0],
+                saffron_groups=["/saffron"],
+            ),
+        ):
+            self.app.route(handler)
+        self.assertEqual(handler.redirect.call_args.args[0], "/?recipe=" + recipe)
+
+    def test_untrusted_return_path_ignored(self):
+        handler = Mock(path="/?recipe=https://example.org", command="GET", headers={})
+        self.app.route(handler)
+        handler.redirect.assert_called_once_with("/login")
+
     def test_state(self):
         with self.assertRaises(ValueError):
             self.app.callback_user(self.path + "bad", self.key)

@@ -51,7 +51,9 @@ const labels = (r) =>
     .map((t) => t.replace(/^#+/, "").trim().toLowerCase())
     .filter(Boolean);
 let tagFilter = new Set();
-let tagCounts = new Map();
+let tagCounts = new Map(),
+  categoryCounts = new Map(),
+  category = "";
 const find = (id) => rows.find((r) => r.id === id);
 const recipes = () =>
   rows
@@ -121,6 +123,8 @@ function modal(html) {
 }
 $("#close").onclick = () => dialog.close();
 dialog.onclose = () => {
+  if (new URLSearchParams(location.search).has("recipe"))
+    history.replaceState(null, "", "/");
   if ($("#personalToken")) $("#personalToken").value = "";
   document.body.append($("[role=status]"));
   lock?.release();
@@ -139,22 +143,16 @@ function card(r) {
 async function reload() {
   rows = await api("list?");
   tagCounts = new Map();
+  categoryCounts = new Map();
   for (const recipe of recipes()) {
+    for (const cat of new Set(tags(recipe)))
+      categoryCounts.set(cat, (categoryCounts.get(cat) || 0) + 1);
     for (const tag of new Set(labels(recipe))) {
       tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1);
     }
   }
   for (const tag of tagFilter) if (!tagCounts.has(tag)) tagFilter.delete(tag);
-  const sel = $("#category"),
-    previous = sel.value;
-  sel.innerHTML =
-    '<option value="">All categories</option>' +
-    [...new Set(recipes().flatMap(tags))]
-      .sort()
-      .map((t) => `<option>${esc(t)}</option>`)
-      .join("");
-  sel.value = previous;
-  if (sel.selectedIndex < 0) sel.selectedIndex = 0;
+  if (!categoryCounts.has(category)) category = "";
   await filter();
 }
 async function filter() {
@@ -203,13 +201,12 @@ search.oninput = () => {
   render();
   debounce = setTimeout(filter, 140);
 };
-$("#category").onchange = () => render();
+
 $("#favorites").onclick = () => {
   favorites = !favorites;
   render();
 };
-function matchingRecipes(selected) {
-  const cat = $("#category").value;
+function matchingRecipes(selected, cat = category) {
   const required = [...selected];
   return recipes().filter((r) => {
     if (
@@ -228,51 +225,73 @@ const tagSort = new Intl.Collator(undefined, { numeric: true });
 const tagDialog = $("#tagDialog"),
   tagChoices = $("#tagChoices"),
   tagQuery = $("#tagQuery");
-let draftTags;
+let draftTags, draftCategory;
 function updateTagPreview() {
-  const count = matchingRecipes(draftTags).length;
+  const count = matchingRecipes(draftTags, draftCategory).length;
   $("#applyTags").textContent = "Show " + recipeCount(count);
-  $("#resetTags").disabled = !draftTags.size;
+  $("#resetTags").disabled =
+    !draftTags.size && !draftCategory && !tagQuery.value;
 }
 function showTagChoices() {
   const q = tagQuery.value.trim().toLowerCase().replace(/^#/, "");
-  const items = [...tagCounts.keys()]
-    .filter((t) => t.includes(q))
-    .sort(
-      (a, b) =>
-        Number(draftTags.has(b)) - Number(draftTags.has(a)) ||
-        tagSort.compare(a, b),
-    );
-  tagChoices.innerHTML =
-    items
+  function options(counts, isCategory) {
+    const selected = (t) =>
+      isCategory ? draftCategory === t : draftTags.has(t);
+    return [...counts.keys()]
+      .filter((t) => t.toLowerCase().includes(q))
+      .sort(
+        (a, b) =>
+          Number(selected(b)) - Number(selected(a)) || tagSort.compare(a, b),
+      )
       .map(
         (t) =>
-          `<label><input type="checkbox" value="${esc(t)}" ${draftTags.has(t) ? "checked" : ""}><span>${esc(t)}</span><small>${tagCounts.get(t)}</small></label>`,
+          `<label><input type="${isCategory ? "radio" : "checkbox"}" name="${isCategory ? "category" : "tags"}" value="${esc(t)}" ${selected(t) ? "checked" : ""}><span>${esc(t)}</span><small>${counts.get(t)}</small></label>`,
       )
-      .join("") || "<p>No matching tags.</p>";
+      .join("");
+  }
+  const categories = options(categoryCounts, true),
+    choices = options(tagCounts, false);
+  tagChoices.innerHTML = `<details open><summary>Categories</summary>
+    <label><input type="radio" name="category" value="" ${!draftCategory ? "checked" : ""}><span>All categories</span><small>${recipes().length}</small></label>
+    ${categories || '<p class="meta">No matching categories.</p>'}</details>
+    <details open><summary>Tags</summary>
+    <small>Match all selected tags</small>
+    ${choices || '<p class="meta">No matching tags.</p>'}</details>`;
   tagChoices.scrollTop = 0;
   updateTagPreview();
 }
 $("#pickTags").onclick = () => {
+  draftCategory = category;
   draftTags = new Set(tagFilter);
   tagQuery.value = "";
   showTagChoices();
   tagDialog.showModal();
+  tagChoices.scrollTop = 0;
+};
+tagDialog.onclick = (e) => {
+  if (
+    e.target === tagDialog &&
+    e.clientX > tagDialog.getBoundingClientRect().right
+  )
+    tagDialog.close();
 };
 tagQuery.oninput = showTagChoices;
 tagChoices.onchange = ({ target }) => {
-  if (target.checked) draftTags.add(target.value);
+  if (target.name === "category") draftCategory = target.value;
+  else if (target.checked) draftTags.add(target.value);
   else draftTags.delete(target.value);
   updateTagPreview();
 };
 $("#cancelTags").onclick = () => tagDialog.close();
 $("#resetTags").onclick = () => {
+  draftCategory = "";
   draftTags.clear();
   tagQuery.value = "";
   showTagChoices();
 };
 $("#tagForm").onsubmit = (e) => {
   e.preventDefault();
+  category = draftCategory;
   tagFilter = draftTags;
   tagDialog.close();
   render();
@@ -283,7 +302,7 @@ $("#clearFilters").onclick = () => {
   search.value = "";
   matches = null;
   favorites = false;
-  $("#category").value = "";
+  category = "";
   render();
   search.focus();
 };
@@ -303,25 +322,20 @@ function render() {
     }[tab];
   $("#favorites").classList.toggle("active", favorites);
   $("#favorites").setAttribute("aria-pressed", favorites);
-  $("#pickTags").hidden = !tagCounts.size;
-  $("#pickTags").classList.toggle("active", tagFilter.size > 0);
-  $("#tagCount").hidden = !tagFilter.size;
-  $("#tagCount").textContent = tagFilter.size;
+  const count = tagFilter.size + Number(Boolean(category));
+  $("#pickTags").classList.toggle("active", count > 0);
+  $("#tagCount").hidden = !count;
+  $("#tagCount").textContent = count;
   $("#tagbar").hidden =
     tab !== "recipe" ||
-    !(
-      tagFilter.size ||
-      favorites ||
-      search.value.trim() ||
-      $("#category").value
-    );
+    !(tagFilter.size || favorites || search.value.trim() || category);
   let list = rows.filter((r) => r.kind === tab);
   if (tab === "recipe") {
     list = matchingRecipes(tagFilter);
     $("#resultCount").textContent = recipeCount(list.length);
-    $("#selectedTags").innerHTML = [...tagFilter]
-      .map((t) => btn("tag", "#" + t + " ×", t))
-      .join("");
+    $("#selectedTags").innerHTML =
+      (category ? btn("removeCategory", category + " ×") : "") +
+      [...tagFilter].map((t) => btn("tag", "#" + t + " ×", t)).join("");
     content.innerHTML = list.length
       ? `<div class="grid">${list.map(card).join("")}</div>`
       : recipes().length
@@ -443,7 +457,7 @@ function edit(r = {}) {
       }
       search.value = "";
       favorites = false;
-      $("#category").value = "";
+      category = "";
       const id = await save({ ...r, ...data, kind: "recipe" });
       show(find(id));
     },
@@ -486,6 +500,23 @@ let adapted = [],
 function ingredients() {
   return adapted.map((v) => v.line);
 }
+async function shareRecipe(r) {
+  const url = location.origin + "/?recipe=" + encodeURIComponent(r.id);
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: r.title, url });
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+    message("Link copied for Saffron members");
+  } catch {
+    window.prompt("Copy this link for Saffron members", url);
+  }
+}
 function show(r) {
   if (!r) return message("Recipe unavailable.");
   current = r;
@@ -493,7 +524,7 @@ function show(r) {
   anchor = -1;
   modal(`<h2>${esc(r.title)}</h2><p class="byline">${esc(byline(r))}</p><p class="meta">${esc([r.tags, r.time, ...labels(r).map((t) => "#" + t)].filter(Boolean).join(" · "))}</p>
  ${r.hasPhoto ? `<img class="picture" src="/photo/${r.id}" alt="">` : ""}
- <div class="row">${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
+ <div class="row"><button type="button" class="share" data-action="share" title="Share link with Saffron members"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg>Share</button>${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
  <h3>Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
  <div class="row"><label>Units<select id="units"><option value="original">Original</option><option value="metric">Metric</option><option value="us">US customary</option></select></label>
  <label>Scaling<select id="scaling"><option value="smart">Gentle seasoning</option><option value="linear">Proportional</option></select></label></div>
@@ -607,11 +638,18 @@ document.addEventListener("click", async (e) => {
     case "show":
       show(r);
       break;
+    case "share":
+      await shareRecipe(current);
+      break;
     case "edit":
       edit(current);
       break;
     case "step":
       el.classList.toggle("done");
+      break;
+    case "removeCategory":
+      category = "";
+      render();
       break;
     case "tag":
       tagFilter.delete(id);
@@ -777,7 +815,7 @@ document.addEventListener("click", async (e) => {
         tagFilter.clear();
         search.value = "";
         favorites = false;
-        $("#category").value = "";
+        category = "";
         await reload();
         message(result.added + " added · " + result.skipped + " skipped");
       } finally {
@@ -862,6 +900,15 @@ async function start() {
   $("#profile").title = viewer.name;
   $("#profile").disabled = false;
   await reload();
+  const shared = new URLSearchParams(location.search).get("recipe");
+  if (shared) {
+    const recipe = find(shared);
+    if (recipe?.kind === "recipe") show(recipe);
+    else {
+      history.replaceState(null, "", "/");
+      message("This recipe is no longer available.");
+    }
+  }
 }
 window.addEventListener("pageshow", (event) => {
   if (event.persisted) location.reload();

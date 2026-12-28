@@ -319,9 +319,6 @@ p {
     gap: 9px;
     margin: 22px 0;
   }
-  #category {
-    flex: 1;
-  }
   input[type="search"] {
     flex-basis: 100%;
   }
@@ -369,10 +366,6 @@ p {
 }
 .welcome .row {
   justify-content: center;
-}
-#category {
-  max-width: 24%;
-  text-overflow: ellipsis;
 }
 #pickTags,
 #tagbar,
@@ -428,13 +421,20 @@ p {
   cursor: default;
 }
 #tagDialog {
-  width: min(460px, 94vw);
+  position: fixed;
+  inset: 0 auto 0 0;
+  margin: 0;
+  width: min(404px, 94vw);
+  height: 100dvh;
+  max-height: 100dvh;
+  max-width: 100vw;
+  border-radius: 0 20px 20px 0;
 }
 #tagForm {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  height: min(620px, 88dvh);
+  height: 100%;
   padding: 22px;
 }
 #tagForm h2 {
@@ -478,10 +478,6 @@ p {
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 970px) {
-  #category {
-    max-width: none;
-    width: 0;
-  }
   #tagbar {
     margin-top: -10px;
     gap: 7px;
@@ -489,13 +485,10 @@ p {
 }
 @media (max-width: 520px) {
   .favoriteText {
-    display: none;
+    display: inline;
   }
   #favorites {
-    width: 46px;
-    font-size: 23px;
-    padding: 4px;
-    line-height: 36px;
+    padding: 11px;
   }
   #tagForm {
     padding: 16px;
@@ -510,9 +503,6 @@ p {
   }
   #filters {
     gap: 7px;
-  }
-  #category {
-    padding-inline: 7px;
   }
 }
 @media (max-width: 350px) {
@@ -665,4 +655,64 @@ p {
 }
 #tokenList span {
   min-width: 0;
+}
+
+.share {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+#tagChoices summary {
+  cursor: pointer;
+  font: bold 22px Georgia;
+  padding: 16px 0 10px;
+}
+#tagChoices details + details {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+}
+#tagChoices details > small {
+  display: block;
+  margin-bottom: 8px;
+}
+#tagChoices input[type="radio"] {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  accent-color: var(--ink);
+}
+#tagChoices label:has(:checked) {
+  font-weight: 600;
+}
+#tagDialog #tagForm {
+  padding-top: max(18px, env(safe-area-inset-top));
+  padding-bottom: max(18px, env(safe-area-inset-bottom));
+}
+body:has(#tagDialog[open]) {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #tagDialog[open] {
+    animation: drawer-in 0.18s ease-out;
+  }
+  @keyframes drawer-in {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(0);
+    }
+  }
+}
+@media (max-width: 970px) {
+  #filters > input {
+    order: -1;
+  }
+  #pickTags {
+    flex: 1;
+    justify-content: center;
+  }
+  #favorites {
+    flex: 1;
+  }
 }
