@@ -15,7 +15,7 @@ class Login(unittest.TestCase):
         )
         with patch("app.identity.fetch", return_value=meta):
             self.app = Identity(
-                self.issuer, "https://recipes.example", "cook", "secret", "123"
+                self.issuer, "https://recipes.example", "cook", "secret"
             )
         self.app.keys = Mock()
         url, cookie = self.app.login()
@@ -23,16 +23,34 @@ class Login(unittest.TestCase):
         self.params = parse_qs(urlsplit(url).query)
         self.path = "/oidc/callback?code=abc&state=" + self.params["state"][0]
 
-    def test_approval(self):
-        self.assertTrue(self.app.approved({"subject": "123"}))
-        self.assertFalse(self.app.approved({"subject": "456", "name": "123"}))
-        self.assertFalse(self.app.approved(None))
+    def test_missing_or_unrelated_group(self):
+        claims = dict(
+            sub="123", nonce=self.params["nonce"][0], preferred_username="Pat"
+        )
+        with patch("app.identity.fetch", return_value={"id_token": "test"}), patch(
+            "app.identity.jwt.decode", return_value=claims
+        ):
+            for groups in (
+                None,
+                [],
+                "/saffron",
+                ["/other/saffron"],
+                ["/saffron/guests"],
+            ):
+                claims["saffron_groups"] = groups
+                url, cookie = self.app.login()
+                params = parse_qs(urlsplit(url).query)
+                claims["nonce"] = params["nonce"][0]
+                key = cookie.split(";")[0].split("=")[1]
+                self.assertIsNone(
+                    self.app.callback_user(
+                        "/oidc/callback?code=abc&state=" + params["state"][0], key
+                    )
+                )
 
     def test_unapproved_callback(self):
         handler = Mock(path="/oidc/callback", command="GET", headers={})
-        with patch.object(
-            self.app, "callback_user", return_value={"subject": "unknown"}
-        ):
+        with patch.object(self.app, "callback_user", return_value=None):
             self.app.route(handler)
         self.assertEqual(handler.send.call_args.args[1], 403)
         self.assertFalse(self.app.sessions)
@@ -56,7 +74,10 @@ class Login(unittest.TestCase):
         ) as fetch, patch(
             "app.identity.jwt.decode",
             return_value=dict(
-                sub="123", nonce=self.params["nonce"][0], preferred_username="Pat"
+                sub="123",
+                nonce=self.params["nonce"][0],
+                preferred_username="Pat",
+                saffron_groups=["/other", "/saffron"],
             ),
         ) as decode:
             user = self.app.callback_user(self.path, self.key)

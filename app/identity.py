@@ -27,11 +27,7 @@ def fetch(url, form=None):
 
 
 class Identity:
-    def approved(self, user):
-        return bool(user and user.get("subject") in self.allowed_subjects)
-
-    def __init__(self, issuer, origin, client, secret, allowed_subjects):
-        self.allowed_subjects = frozenset(allowed_subjects.split())
+    def __init__(self, issuer, origin, client, secret):
         self.issuer = issuer.rstrip("/")
         self.origin = origin.rstrip("/")
         self.client = client
@@ -135,6 +131,9 @@ class Identity:
             nonce, claims["nonce"]
         ):
             raise ValueError("Invalid identity")
+        groups = claims.get("saffron_groups")
+        if not isinstance(groups, list) or "/saffron" not in groups:
+            return None
         return dict(
             subject=claims["sub"],
             name=claims.get("name") or claims["preferred_username"],
@@ -167,10 +166,10 @@ class Identity:
                     401,
                     "text/html",
                 )
-            if not self.approved(user):
+            if not user:
                 self.lookup(self.sessions, key, True)
                 return h.send(
-                    b'<meta name="viewport" content="width=device-width"><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><main><h2>Approval required</h2><p>Ask the cookbook owner to approve your Keycloak account.</p><a class="btn" href="/login">Use another account</a></main>',
+                    b'<meta name="viewport" content="width=device-width"><script src="/theme.js"></script><link rel="stylesheet" href="/style.css"><main><h2>Approval required</h2><p>Ask the cookbook owner to add you to the saffron group in Keycloak.</p><a class="btn" href="/login">Use another account</a></main>',
                     403,
                     "text/html",
                     cookies=[cookie(FLOW, "", 0), cookie(COOKIE, "signed-out", 28800)],

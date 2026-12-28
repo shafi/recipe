@@ -67,6 +67,7 @@ class Tokens:
         record = dict(
             name=name.strip(),
             owner=user["subject"],
+            group="/saffron",
             creator=user["name"],
             created=now,
             expires=now + days * 86400,
@@ -91,6 +92,7 @@ class Tokens:
         record = self.lookup(match[2])
         if (
             not record
+            or record.get("group") != "/saffron"
             or record["expires"] <= time.time()
             or not hmac.compare_digest(record["verifier"], digest(match[1]))
         ):

@@ -23,6 +23,10 @@ class PersonalTests(unittest.TestCase):
         with patch("app.personal.time.time", return_value=self.record["expires"]):
             self.assertIsNone(self.tokens.authenticate(self.header))
 
+    def test_legacy_token_denied(self):
+        del self.record["group"]
+        self.assertIsNone(self.tokens.authenticate(self.header))
+
     def test_owner(self):
         self.assertFalse(self.tokens.revoke({"subject": "sam"}, self.created["id"]))
         self.assertTrue(self.tokens.revoke(self.user, self.created["id"]))
