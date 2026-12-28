@@ -71,9 +71,9 @@ Signed-in users can choose **Send feedback** from the account menu or page foote
 
 ### Cooking logs and Social
 
-Choose **Log recipe** on a recipe, answer the ranking questions, and save to share with all signed-in members. Each member has a separate ranking per category. The recipe’s shared star rating is independent. The feed and Day, Week and Month views use the date entered by the cook. Open a log to comment, edit your own details or score, or remove your companion tag.
+Choose **Log recipe** on a recipe, optionally enter how long you spent cooking as a duration or start and finish times (a finish before the start counts as the next day), answer the ranking questions, and save to share with all signed-in members. Each member has a separate ranking per category. The recipe’s shared star rating is independent. The feed and Day, Week and Month views use the date entered by the cook. Open a log to comment, edit your own details or score, or remove your companion tag.
 
-Personal MCP tokens support preview_ranking, log_recipe, update_log, set_recipe_score, list_logs, search_members, remove_my_tag, get_log, heart_log, comment_on_log and get_my_stats. Use a unique requestId for each cook and reuse it on retries. Provide cookedOn as YYYY-MM-DD and utcOffset in minutes east of UTC when local dates differ. Add pictures in the app via the saved link.
+Personal MCP tokens support preview_ranking, log_recipe, update_log, set_recipe_score, list_logs, search_members, remove_my_tag, get_log, heart_log, comment_on_log and get_my_stats. Send cookMinutes for time spent cooking, or 0 for none. Use a unique requestId for each cook and reuse it on retries. Provide cookedOn as YYYY-MM-DD and utcOffset in minutes east of UTC when local dates differ. Add pictures in the app via the saved link.
 
 The dedicated saffron-logs Elasticsearch index maps owner as a keyword with dynamic mapping off. Mount its read/write key as /secret/LOG_API_KEY. Member documents contain logs, comments, hearts and ordered rankings. Conditional writes retry conflicts. JPEGs are stored separately by content hash. Removing a picture drops its reference. Unreferenced image documents remain in storage.
 
@@ -81,6 +81,6 @@ JSON backups include social and socialPhoto records. Ordinary imports skip these
 
 ### Cooking stats
 
-Open your account → **My cooking stats** to see your own cooks by category and meal, favorite ingredients, ingredient totals, streaks, favorite cooking day, scores, companions, hearts, comments and how often others cook recipes you added. Choose All time, This year or Last 30 days. Every figure covers logs cooked in that range, except recipes added and first-cooked dates, which are all time. Only you can see your stats. The get_my_stats MCP tool returns the same numbers for personal tokens.
+Open your account → **My cooking stats** to see your own cooks by category and meal, favorite ingredients, ingredient totals, streaks, favorite cooking day, scores, companions, hearts, comments and how often others cook recipes you added. Choose All time, This year or Last 30 days. Charts show the recipes you made, cooks by month stacked by your top five categories (the rest fold into Other), and time cooking by month. Months run from your first log. Each chart has hover details and a table view. Time totals count only cooks with a recorded time. Every figure covers logs cooked in that range, except recipes added and first-cooked dates, which are all time. Only you can see your stats. The get_my_stats MCP tool returns the same numbers for personal tokens.
 
 Each log saves its category and a normalized ingredient list, without quantities, units or headings, so later recipe edits don't change past stats. Logs saved before this feature are snapshotted from the current recipe the first time stats load.

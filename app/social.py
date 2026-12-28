@@ -33,6 +33,13 @@ def empty(owner, name):
 
 def validate_details(args, members, owner):
     patch = {}
+    if "cookMinutes" in args:
+        minutes = args["cookMinutes"]
+        require(
+            type(minutes) == int and 0 <= minutes <= 1440,
+            "Use cookMinutes from 1 to 1440, or 0 for not recorded.",
+        )
+        patch["cookMinutes"] = minutes or None
     if "cookedOn" in args:
         # Without the cook's offset, accept any date that is today somewhere.
         offset = args.get("utcOffset", 840)
@@ -349,6 +356,7 @@ class Social:
                 notes="",
                 companionIds=[],
                 mealType="",
+                cookMinutes=None,
                 category=result["category"],
                 ingredients=ingredient_names(recipe.get("ingredients")),
             )

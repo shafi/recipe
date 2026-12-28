@@ -170,6 +170,57 @@ class StatsTests(unittest.TestCase):
         with self.assertRaises(Invalid):
             self.stats(**{"from": "December"})
 
+    def test_cooking_time_and_months(self):
+        first = self.log(A, PASTA, "1", "2026-09-14", reaction="liked", cookMinutes=40)
+        self.log(A, SOUP, "2", "2026-11-02", reaction="fine", cookMinutes=95)
+        self.log(A, PASTA, "3", "2026-11-20")
+        with self.assertRaises(Invalid):
+            self.log(A, PASTA, "4", "2026-11-21", cookMinutes=1441)
+        with self.assertRaises(Invalid):
+            call(
+                "log_recipe",
+                dict(
+                    recipeId=PASTA,
+                    requestId="5",
+                    cookedOn="2026-11-21",
+                    cookMinutes=1.5,
+                ),
+                None,
+                None,
+                A,
+                self.service,
+            )
+        s = self.stats(to="2026-12-28")
+        self.assertEqual((s["cookMinutes"], s["timedCooks"]), (135, 2))
+        self.assertEqual(s["averageCookMinutes"], 68)
+        self.assertEqual(s["longestCook"]["title"], "Tomato soup")
+        self.assertEqual(
+            [(m["month"], m["cooks"], m["minutes"]) for m in s["monthly"]],
+            [
+                ("2026-09", 1, 40),
+                ("2026-10", 0, 0),
+                ("2026-11", 2, 95),
+                ("2026-12", 0, 0),
+            ],
+        )
+        self.assertEqual(s["monthly"][2]["categories"], {"Pasta": 1, "Soup": 1})
+        self.assertEqual(s["monthlyKeys"], ["Pasta", "Soup"])
+        november = self.stats(**{"from": "2026-11-01", "to": "2026-11-30"})
+        self.assertEqual([m["month"] for m in november["monthly"]], ["2026-11"])
+        self.assertEqual(november["monthlyKeys"], s["monthlyKeys"])
+        self.service.call("update_log", dict(logId=first["id"], cookMinutes=0), A)
+        self.assertEqual(self.stats()["cookMinutes"], 95)
+
+    def test_other_category_folds(self):
+        for i in range(7):
+            rid = f"{i}" * 32
+            self.recipes.docs[rid] = dict(kind="recipe", title=f"R{i}", tags=f"C{i}")
+            for n in range(7 - i):
+                self.log(A, rid, f"{i}-{n}", "2026-12-01", reaction="liked")
+        s = self.stats()
+        self.assertEqual(s["monthlyKeys"], ["C0", "C1", "C2", "C3", "C4", "Other"])
+        self.assertEqual(s["monthly"][0]["categories"]["Other"], 2 + 1)
+
     def test_weekday_tie_uses_week_order(self):
         self.log(A, PASTA, "1", "2026-12-04", reaction="liked")  # Friday
         self.log(A, PASTA, "2", "2026-12-07")  # Monday

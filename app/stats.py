@@ -153,6 +153,40 @@ def compute(me, subject, docs, recipes, ratings, start="", end="9999-12-31"):
         x.strip().casefold() for l in logs for x in l["labels"].split(",") if x.strip()
     )
     new = sum(first[l["recipeId"]] == l["id"] for l in logs)
+    timed = [l for l in logs if l.get("cookMinutes")]
+    longest = max(timed, key=lambda l: (l["cookMinutes"], l["cookedOn"]), default=None)
+
+    # Months run from the first log (or range start) to the range end, so gaps show.
+    # Category colours follow all-time rank, so changing the range never repaints.
+    ever = Counter(l["category"] for l in mine)
+    keys = [c for c, _ in sorted(ever.items(), key=lambda kv: (-kv[1], kv[0]))[:5]]
+    if len(ever) > 5:
+        keys.append("Other")
+    months = []
+    if mine:
+        cursor = max(min(l["cookedOn"] for l in mine), start)[:7]
+        last = (
+            end[:7]
+            if end != "9999-12-31"
+            else max(l["cookedOn"] for l in logs or mine)[:7]
+        )
+        while cursor <= last:
+            rows = [l for l in logs if l["cookedOn"].startswith(cursor)]
+            months.append(
+                dict(
+                    month=cursor,
+                    cooks=len(rows),
+                    minutes=sum(l.get("cookMinutes") or 0 for l in rows),
+                    categories=dict(
+                        Counter(
+                            l["category"] if l["category"] in keys[:5] else "Other"
+                            for l in rows
+                        )
+                    ),
+                )
+            )
+            y, m = map(int, cursor.split("-"))
+            cursor = f"{y + m // 12}-{m % 12 + 1:02d}"
     return dict(
         range={"from": start or None, "to": None if end == "9999-12-31" else end},
         cooks=len(logs),
@@ -171,7 +205,21 @@ def compute(me, subject, docs, recipes, ratings, start="", end="9999-12-31"):
         favoriteWeekday=max(WEEKDAYS, key=weekday.__getitem__) if logs else None,
         busiestMonth=ranked(month, 1)[0]["key"] if logs else None,
         byWeekday=[dict(key=d, count=weekday[d]) for d in WEEKDAYS],
-        mostCooked=ranked(Counter(l["recipeId"] for l in logs), 5, titles.get),
+        mostCooked=ranked(Counter(l["recipeId"] for l in logs), 10, titles.get),
+        cookMinutes=sum(l["cookMinutes"] for l in timed),
+        timedCooks=len(timed),
+        averageCookMinutes=(
+            round(sum(l["cookMinutes"] for l in timed) / len(timed)) if timed else None
+        ),
+        longestCook=longest
+        and dict(
+            recipeId=longest["recipeId"],
+            title=titles[longest["recipeId"]],
+            minutes=longest["cookMinutes"],
+            cookedOn=longest["cookedOn"],
+        ),
+        monthlyKeys=keys,
+        monthly=months,
         averageScore=(
             round(sum(s["score"] for s in scored.values()) / len(scored), 1)
             if scored
