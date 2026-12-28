@@ -330,6 +330,9 @@ def call(name, args, es, search, actor=None, social=None):
         del data["photo"]
     if not data:
         raise ValueError()
+    if "photo" in data:
+        # Recipe lists exclude photo data, so cards rely on this stored flag.
+        data["hasPhoto"] = bool(data["photo"])
     if "favorite" in data:
         data.update(preference(actor, data.pop("favorite")))
     if "tags" in data:
