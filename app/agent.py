@@ -1,6 +1,8 @@
 """Stateless JSON-RPC for MCP clients using Streamable HTTP."""
 
-import json, re, uuid
+import base64, binascii, io, json, re, uuid
+
+from PIL import Image, ImageOps
 
 if __package__:
     from .favorites import preference, visible
@@ -32,7 +34,44 @@ fields = {
         "type": "boolean",
         "description": "Personal token only. Set your own favorite status.",
     },
+    "photo": {
+        "type": "string",
+        "maxLength": 480000,
+        "description": "Optional base64 data URL, data:image/jpeg;base64,... or data:image/png;base64,... The server resizes to 960px and saves as JPEG without metadata. The whole request must stay under 512 KB. On update, an empty string removes the photo.",
+    },
 }
+signatures = {"jpeg": b"\xff\xd8\xff", "png": b"\x89PNG\r\n\x1a\n"}
+
+
+def picture(value):
+    match = re.fullmatch(r"data:image/(jpeg|png);base64,([A-Za-z0-9+/]+={0,2})", value)
+    if not match:
+        raise Invalid("Photo must be a JPEG or PNG base64 data URL.")
+    try:
+        raw = base64.b64decode(match[2], validate=True)
+    except binascii.Error:
+        raise Invalid("Photo is not valid base64.")
+    if not raw.startswith(signatures[match[1]]):
+        raise Invalid("Photo contents do not match its image type.")
+    try:
+        with Image.open(io.BytesIO(raw), formats=[match[1].upper()]) as img:
+            if img.width * img.height > 40_000_000:
+                raise Invalid("Photo has too many pixels.")
+            img = ImageOps.exif_transpose(img)
+            if img.mode in ("RGBA", "LA", "P"):
+                img = img.convert("RGBA")
+                flat = Image.new("RGB", img.size, "white")
+                flat.paste(img, mask=img.getchannel("A"))
+                img = flat
+            img = img.convert("RGB")
+            img.thumbnail((960, 960))
+            out = io.BytesIO()
+            img.save(out, "JPEG", quality=78)
+    except Invalid:
+        raise
+    except Exception:
+        raise Invalid("Photo could not be read as an image.")
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode()
 
 
 def tool(name, description, props, required, read=False):
@@ -70,13 +109,13 @@ tools = [
     ),
     tool(
         "add_recipe",
-        "Save a new recipe. Check for duplicates first.",
+        "Save a new recipe. Check for duplicates first. Optionally attach a photo.",
         fields,
         ["title", "ingredients", "steps"],
     ),
     tool(
         "update_recipe",
-        "Change only supplied fields on an existing recipe. Tags replace the tag list.",
+        "Change only supplied fields on an existing recipe. Tags replace the tag list. A photo replaces the current one.",
         {"id": identifier, **fields},
         ["id"],
     ),
@@ -190,7 +229,13 @@ tools.extend(social_tools)
 
 def public(r, actor=None):
     r = visible(r, actor)
-    result = {k: v for k, v in r.items() if k in fields or k in ("id", "addedBy")}
+    result = {
+        k: v
+        for k, v in r.items()
+        if k in fields and k != "photo" or k in ("id", "addedBy")
+    }
+    if "photo" in r:
+        result["hasPhoto"] = bool(r["photo"])
     result.update(tags=r.get("labels", ""), categories=r.get("tags", ""))
     return result
 
@@ -225,10 +270,17 @@ def call(name, args, es, search, actor=None, social=None):
             ):
                 raise Invalid("Check field names and types for " + name)
         return social.call(name, args, actor)
+    args = dict(args)
     for k, v in args.items():
         typ = spec["properties"][k]
         if type(v) is not {"string": str, "integer": int, "boolean": bool}[typ["type"]]:
             raise ValueError()
+        if k == "photo":
+            if len(v) > typ["maxLength"]:
+                raise Invalid("Photo is too large. Resize to at most 960px.")
+            if v:
+                args[k] = picture(v)
+            continue
         if type(v) is str and (
             len(v) > 50000 or k in ("title", "steps", "ingredients") and not v.strip()
         ):
@@ -260,6 +312,8 @@ def call(name, args, es, search, actor=None, social=None):
             raise ValueError()
         if name == "get_recipe":
             return public(dict(record["_source"], id=ident), actor)
+    if not ident and data.get("photo") == "":
+        del data["photo"]
     if not data:
         raise ValueError()
     if "favorite" in data:
