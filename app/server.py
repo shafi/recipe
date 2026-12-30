@@ -396,6 +396,11 @@ class App(BaseHTTPRequestHandler):
                 if photo is None:
                     return self.send(False, 404)
                 return self.send(photo, mime="image/jpeg")
+            elif re.fullmatch("/cook-photo/photo-[0-9a-f]{64}", p):
+                photo = social.cooks.photo(user, p[12:])
+                if photo is None:
+                    return self.send(False, 404)
+                return self.send(photo, mime="image/jpeg")
             elif re.fullmatch("/photo/[a-f0-9]{32,64}", p):
                 photo = es("_doc/" + p[7:])["_source"].get("photo", "")
                 if photo.startswith("data:image/"):

@@ -5,10 +5,12 @@ from datetime import date, datetime, timezone, timedelta
 from urllib.error import HTTPError
 
 if __package__:
+    from .cooks import Cooks
     from .favorites import account_key
     from .ranking import Invalid, require, place, remove, scores, set_score
     from .stats import compute, ingredient_names
 else:
+    from cooks import Cooks
     from favorites import account_key
     from ranking import Invalid, require, place, remove, scores, set_score
     from stats import compute, ingredient_names
@@ -114,6 +116,7 @@ def backfill(doc, recipes, ratings):
 class Social:
     def __init__(self, db, recipes):
         self.db, self.recipes = db, recipes
+        self.cooks = Cooks(self)
 
     def records(self):
         result = self.db(
@@ -237,6 +240,8 @@ class Social:
     def call(self, name, args, user):
         require(user, "Social tools require a personal Saffron token.")
         require(isinstance(args, dict), "Supply named fields.")
+        if name in ("get_cook", "update_cook"):
+            return self.cooks.call(name, args, user)
         for _ in range(12):
             try:
                 return self.run(name, args, user)
