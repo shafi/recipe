@@ -157,11 +157,20 @@ function creatorKey(r) {
 function byline(r) {
   return r.addedBy ? "Added by " + r.addedBy : "Creator unknown";
 }
+function sourceLabel(r) {
+  const source = String(r.source || "").trim();
+  if (/^https?:\/\//i.test(source)) {
+    try {
+      return new URL(source).hostname.replace(/^www\./, "");
+    } catch {}
+  }
+  return source.length > 60 ? source.slice(0, 59) + "…" : source;
+}
 function card(r) {
   return `<div class="card"><button class="open" data-action="show" data-id="${r.id}">
     ${r.hasPhoto ? `<img loading="lazy" class="picture" src="/photo/${r.id}" alt="">` : `<span class="picture placeholder">${esc(r.title[0])}</span>`}
     <span class="copy"><span class="tag">${esc(tags(r)[0] || "Recipe")}</span><span class="title">${esc(r.title)}</span>
-    <span class="meta">${esc([r.time, r.servings && "Serves " + r.servings, r.rating && "★ " + r.rating].filter(Boolean).join("  ·  ") || "View recipe")}</span><small class="byline">${esc(byline(r))}</small></span></button>
+    <span class="meta">${esc([r.time, r.servings && "Serves " + r.servings, r.rating && "★ " + r.rating].filter(Boolean).join("  ·  ") || "View recipe")}</span>${sourceLabel(r) ? `<small class="byline">${esc(sourceLabel(r))}</small>` : ""}</span></button>
     <button type="button" class="heart" data-action="favorite" data-id="${r.id}" aria-label="Favorite ${esc(r.title)}" aria-pressed="${!!r.favorite}" title="${r.favorite ? "Remove from my favorites" : "Add to my favorites"}">${r.favorite ? "♥" : "♡"}</button></div>`;
 }
 async function reload() {
