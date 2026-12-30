@@ -363,10 +363,18 @@ class App(BaseHTTPRequestHandler):
                     else:
                         es("_update/" + ident + "?refresh=true", dict(doc=data))
                     return self.send(ident)
-            elif p in ("/", "/app.js", "/social.js", "/cooking.js", "/style.css"):
+            elif p in (
+                "/",
+                "/app.js",
+                "/social.js",
+                "/cooking.js",
+                "/cookmode.js",
+                "/style.css",
+            ):
                 file, mime = {
                     "/": ("index.html", "text/html"),
                     "/cooking.js": ("cooking.js", "text/javascript"),
+                    "/cookmode.js": ("cookmode.js", "text/javascript"),
                     "/social.js": ("social.js", "text/javascript"),
                     "/app.js": ("app.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css"),

@@ -68,7 +68,8 @@ const btn = (name, label, id = "", cls = "") =>
   `<button type="button" data-action="${name}" data-id="${esc(id)}" class="${cls}">${esc(label)}</button>`;
 function message(text) {
   let box = $("[role=status]");
-  (dialog.open ? panel : document.body).append(box);
+  const cooking = document.getElementById("cookMode");
+  (dialog.open ? panel : cooking?.open ? cooking : document.body).append(box);
   box.textContent = text;
   box.hidden = false;
   clearTimeout(notice);
@@ -130,10 +131,9 @@ async function api(path, data) {
 }
 window.addEventListener("unhandledrejection", (e) => message(e.reason.message));
 function modal(html) {
-  document.body.append($("[role=status]"), $("#timer"));
+  document.body.append($("[role=status]"));
   panel.innerHTML = html;
   if (!dialog.open) dialog.showModal();
-  dialog.append($("#timer"));
   dialog.scrollTop = 0;
 }
 $("#close").onclick = () => dialog.close();
@@ -147,9 +147,7 @@ dialog.onclose = () => {
     history.replaceState(null, "", "/");
   if ($("#personalToken")) $("#personalToken").value = "";
   document.body.append($("[role=status]"));
-  lock?.release();
 };
-let lock;
 function creatorKey(r) {
   if (r.addedById) return "id:" + r.addedById;
   return r.addedBy ? "name:" + r.addedBy : "unknown";
@@ -678,7 +676,7 @@ function show(r) {
   anchor = -1;
   modal(`<h2>${esc(r.title)}</h2><p class="byline">${esc(byline(r))}</p><p class="meta">${esc([r.tags, r.time, ...labels(r).map((t) => "#" + t)].filter(Boolean).join(" · "))}</p>
  ${r.hasPhoto ? `<img class="picture" src="/photo/${r.id}" alt="">` : ""}
- <div class="row"><button type="button" class="share" data-action="share" title="Share link with Saffron members"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg>Share</button><button type="button" class="primary" data-social="new">Log recipe</button>${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("cook", "Cook mode")}${btn("print", "Print")}</div>
+ <div class="row"><button type="button" class="share" data-action="share" title="Share link with Saffron members"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2"/></svg>Share</button><button type="button" class="primary" data-action="startCook">Start cooking</button><button type="button" data-social="new" title="Log a cook you didn't do in Cook mode">Log recipe</button>${btn("edit", "Edit")}${btn("planRecipe", "Plan meal")}${btn("print", "Print")}</div>
  <h3 id="ingredientHeading">Ingredients</h3><div class="row">${btn("less", "−")}<span id="serves"></span>${btn("more", "＋")}${btn("reset", "Reset")}</div>
  <div class="row"><label>Units<select id="units"><option value="original">Original</option><option value="metric">Metric</option><option value="us">US customary</option></select></label>
  <label>Scaling<select id="scaling"><option value="smart">Gentle seasoning</option><option value="linear">Proportional</option></select></label></div>
@@ -773,36 +771,6 @@ $("#tools").onclick = () =>
   modal(`<h2>Import & export</h2>${btn("web", "From a website")}
   <h3>MacGourmet or backup</h3><small>Importing as ${esc(viewer.name)}</small><p>Choose a MacGourmet property list export or Saffron JSON backup. Existing IDs are skipped. Limit 96 MB per file.</p>
   <input type="file" id="file"><p>${btn("import", "Import file", "", "primary")}</p><a class="btn" href="/backup" download="saffron.json">Download full backup</a>`);
-let countdown;
-function timer() {
-  const minutes = Number(prompt("Set timer in minutes", "10"));
-  if (!(minutes > 0)) return;
-  clearInterval(countdown);
-  const end = Date.now() + minutes * 60000,
-    t = $("#timer");
-  t.hidden = false;
-  t.onclick = () => {
-    clearInterval(countdown);
-    t.hidden = true;
-  };
-  function tick() {
-    const left = Math.ceil((end - Date.now()) / 1000);
-    t.textContent =
-      left > 0
-        ? Math.floor(left / 60) +
-          ":" +
-          String(left % 60).padStart(2, "0") +
-          " ×"
-        : "Time’s up! ×";
-    if (left <= 0) {
-      clearInterval(countdown);
-      navigator.vibrate?.(300);
-    }
-  }
-  tick();
-  countdown = setInterval(tick, 500);
-}
-dialog.addEventListener("close", () => document.body.append($("#timer")));
 document.addEventListener("click", async (e) => {
   const el = e.target.closest("[data-action]");
   if (!el) return;
@@ -988,17 +956,8 @@ document.addEventListener("click", async (e) => {
     case "shopAll":
       await addGroceries(action === "shopAll");
       break;
-    case "cook":
-      try {
-        lock = await navigator.wakeLock.request("screen");
-      } catch {}
-      panel.prepend($("#timer"));
-      el.textContent = "Set timer";
-      el.dataset.action = "timer";
-      $("#ingredients").scrollIntoView();
-      break;
-    case "timer":
-      timer();
+    case "startCook":
+      CookMode.start(current);
       break;
     case "tokens":
       await tokenPage();
@@ -1194,6 +1153,7 @@ async function start() {
   $("#profile").title = viewer.name;
   $("#profile").disabled = false;
   await reload();
+  CookMode.resume();
   const log = new URLSearchParams(location.search).get("log");
   if (log) {
     tab = "social";

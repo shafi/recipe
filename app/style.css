@@ -275,8 +275,7 @@ p {
 [hidden] {
   display: none !important;
 }
-[role="status"],
-#timer {
+[role="status"] {
   position: fixed;
   bottom: 90px;
   left: 50%;
@@ -288,11 +287,6 @@ p {
   z-index: 10;
   width: max-content;
   max-width: 90vw;
-}
-#timer {
-  top: 8px;
-  bottom: auto;
-  background: var(--red);
 }
 @media (max-width: 970px) {
   nav {
@@ -339,7 +333,7 @@ p {
   body:has(dialog[open]) > *:not(dialog),
   button,
   nav,
-  #timer {
+  #cookBanner {
     display: none !important;
   }
   dialog[open] {
@@ -1110,4 +1104,155 @@ main footer {
   padding: 6px 9px;
   font-size: 13px;
   box-shadow: 0 4px 14px #0002;
+}
+
+/* Cook mode */
+#cookMode {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  border-radius: 0;
+  margin: 0;
+  padding: 18px max(18px, calc((100vw - 760px) / 2)) 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow-y: auto;
+}
+#cookMode > * {
+  flex-shrink: 0;
+}
+#cookMode header {
+  background: none;
+  padding: 0 0 10px;
+}
+#cookMode:not([open]) {
+  display: none;
+}
+#cookMode button {
+  min-height: 44px;
+}
+.cookClock {
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+}
+.cookProgress {
+  height: 6px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.cookProgress span {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  transition: width 0.2s;
+}
+.cookBody {
+  flex: 1;
+}
+.cookSection {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--red);
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.cookStep {
+  font-size: clamp(1.25rem, 3.5vw, 1.7rem);
+  line-height: 1.45;
+}
+.cookUses {
+  border-left: 3px solid var(--line);
+  padding-left: 12px;
+  margin: 12px 0;
+}
+.cookUses ul,
+.cookNotes {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+.cookPrep .item,
+.cookAll .item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 0;
+}
+.cookPrep .item:has(:checked) span {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+.cookTimers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.cookTimers .chip {
+  font-variant-numeric: tabular-nums;
+}
+.cookTimers .chip.rung,
+#cookBanner.ringing {
+  background: var(--red);
+  color: var(--inverse);
+  animation: cookPulse 1s infinite alternate;
+}
+.cookTimers input,
+#cookNoteForm input[name="note"] {
+  flex: 1;
+  min-width: 8em;
+}
+.cookAll summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-weight: 600;
+}
+.cookThumb {
+  position: relative;
+  display: inline-block;
+}
+.cookThumb img {
+  border-radius: 8px;
+  display: block;
+}
+#cookMode footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  padding-top: 10px;
+}
+.eat {
+  font-size: 1.15rem;
+  letter-spacing: 0.04em;
+  background: var(--red);
+}
+h2.eat {
+  background: none;
+  color: var(--red);
+}
+#cookBanner {
+  position: fixed;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 10;
+  max-width: 92vw;
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--inverse);
+  border: 0;
+}
+@keyframes cookPulse {
+  to {
+    opacity: 0.7;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cookTimers .chip.rung,
+  #cookBanner.ringing {
+    animation: none;
+  }
 }

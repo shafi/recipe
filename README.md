@@ -30,6 +30,9 @@ Use **Add section** for each component, such as dough, filling or glaze. Each se
 
 ## Cooking and searching
 
+Tap **Start cooking** on a recipe to open Cook mode. It keeps the recipe's chosen servings and units and keeps the screen awake. It starts with an ingredient checklist, then shows one step at a time with Back and Next. Each step lists the ingredients it uses and offers one-tap timers for durations in its text. Several timers can run at once, and each chimes and vibrates when done. The elapsed time, all ingredients, quick notes and photos stay available throughout. Notes record their step. The cook is saved in the browser, so a reload or locked phone shows a Resume banner. Tap **LET'S EAT!** to review your notes and cook time, then rate the recipe. The log opens with the start date, a guessed meal, the time, notes and photos filled in. **Log recipe** still records a cook done without Cook mode.
+
+
 Open a recipe and select Share. Links use a stable path like `/share/apple-pie`, with numbered suffixes for duplicates. Renaming a recipe keeps the original link. Legacy ID links also work. Use the device share sheet or copy the link to send it to another Saffron member. The recipient signs in through Keycloak before the saved recipe opens. Serving changes made during cooking stay on your device.
 
 Categories and tags have separate comma-separated fields. Open Browse → Added by to filter by creator. Each creator has a recipe count, and older recipes without attribution appear under Creator unknown. You can also search by name, category or tag. Select a category and combine tags to narrow your results. Only recipes matching all selected tags are shown. Remove individual filters or use Clear all to reset the search. Search updates locally on each keystroke and adds Elasticsearch matches. Existing installations must add a text mapping for the new `labels` field.

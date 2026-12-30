@@ -122,7 +122,7 @@ const Cooking = (() => {
     });
   }
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  function direction(step, items, system, allItems = items) {
+  function matcher(items) {
     // Match only unambiguous ingredient names. Explicit references use one-based line numbers.
     const names = new Map();
     items.forEach((v, i) => {
@@ -150,6 +150,10 @@ const Cooking = (() => {
           : ""),
       "gi",
     );
+    return { names, expr };
+  }
+  function direction(step, items, system, allItems = items) {
+    const { names, expr } = matcher(items);
     return step.replace(expr, (all, id, n, u, name, offset) => {
       if (id) return allItems[Number(id) - 1]?.line || all;
       const v = items[names.get(name.toLowerCase())];
@@ -167,6 +171,70 @@ const Cooking = (() => {
         return all;
       return name + " (" + v.text + ")";
     });
+  }
+  // Indexes into allItems of the ingredients a step mentions. items start at offset in allItems.
+  function uses(step, items, allItems = items, offset = 0) {
+    const { names, expr } = matcher(items);
+    const found = new Set();
+    for (const m of step.matchAll(expr)) {
+      if (m[1]) {
+        if (allItems[Number(m[1]) - 1]) found.add(Number(m[1]) - 1);
+      } else found.add(offset + names.get(m[4].toLowerCase()));
+    }
+    return [...found].sort((a, b) => a - b);
+  }
+  const amount = (v) => {
+    v = v.trim().toLowerCase();
+    if (/^(a|an|one)$/.test(v)) return 1;
+    const frac = { "½": 0.5, "¼": 0.25, "¾": 0.75 };
+    let total = 0;
+    for (const part of v.replace(/([\d])([½¼¾])/, "$1 $2").split(/\s+/))
+      total += frac[part] ?? (part.includes("/") ? fraction(part) : Number(part));
+    return total;
+  };
+  const fraction = (f) => {
+    const [n, d] = f.split("/").map(Number);
+    return d ? n / d : NaN;
+  };
+  function clock(seconds) {
+    const h = Math.floor(seconds / 3600),
+      m = Math.floor((seconds % 3600) / 60),
+      sec = seconds % 60;
+    return [h && h + " hr", m && m + " min", sec && sec + " sec"]
+      .filter(Boolean)
+      .join(" ");
+  }
+  // Durations a step mentions, such as "simmer 10-12 minutes" or "1 hour 15 minutes".
+  function timers(step) {
+    const qty = "(\\d+(?:\\.\\d+)?(?:\\s+\\d+\\/\\d+)?|\\d+\\/\\d+|\\d*[½¼¾]|an?|one)";
+    const unit = { h: 3600, m: 60, s: 1 };
+    const unitRe = "(hours?|hrs?|minutes?|mins?|seconds?|secs?)";
+    const expr = new RegExp(
+      "(?<![\\w/])" + qty + "(?:\\s*(?:-|–|to)\\s*" + qty + ")?\\s*" + unitRe +
+        "(?:,?\\s*(?:and\\s+)?(\\d+)\\s*(minutes?|mins?))?(?!\\w)",
+      "gi",
+    );
+    const found = [];
+    for (const m of step.matchAll(expr)) {
+      const base = unit[m[3][0].toLowerCase()];
+      let seconds = Math.round(amount(m[1]) * base);
+      if (m[4]) seconds += Number(m[4]) * 60;
+      if (!(seconds > 0) || seconds > 86400) continue;
+      const label = m[2] && !m[4]
+        ? m[1].trim() + "–" + m[2].trim() + " " + clock(base).replace(/^1 /, "")
+        : clock(seconds);
+      if (!found.some((t) => t.seconds === seconds))
+        found.push({ seconds, label });
+    }
+    return found;
+  }
+  // A starting guess for the log's meal from the local time cooking began.
+  function meal(when) {
+    const h = when.getHours();
+    if (h >= 4 && h < 11) return "breakfast";
+    if (h >= 11 && h < 16) return "lunch";
+    if (h >= 16 && h < 22) return "dinner";
+    return "snack/dessert";
   }
   // Keep sections in the two existing text fields for search, imports, MCP and backups.
   function sections(recipe) {
@@ -209,6 +277,18 @@ const Cooking = (() => {
       .filter(Boolean)
       .join("\n");
   }
-  return { parse, adapt, ratioFor, direction, format, sections, sectionText };
+  return {
+    parse,
+    adapt,
+    ratioFor,
+    direction,
+    uses,
+    timers,
+    clock,
+    meal,
+    format,
+    sections,
+    sectionText,
+  };
 })();
 if (typeof module !== "undefined") module.exports = Cooking;
