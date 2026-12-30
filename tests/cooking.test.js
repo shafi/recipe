@@ -116,3 +116,33 @@ test("cook mode guesses the meal from the start time", () => {
     "snack/dessert",
   ]);
 });
+test("instructions match loosely written ingredient names", () => {
+  const lines = [
+    "1 lb gound beef",
+    "1 med size  onion chopped",
+    "10-12 mini carrots chopped",
+    "1 tsp minced garlic",
+    "1 tsp minced ginger",
+    "4-5 small green chilis chopped finely",
+    "1  can  tomato sauce",
+    "1 tsp vanilla extract",
+    "0.5 teaspoons onion powder",
+    "0.5 tablespoons soy sauce",
+    "1 tsp cayenne pepper",
+    "1 tsp black pepper",
+  ];
+  const items = adapt(lines, 1, "original", true);
+  assert.equal(
+    direction(
+      "Saute onions. Add carrots, green chillies, and garlic/ginger. Add minced beef, then tomato sauce and vanilla.",
+      items,
+      "original",
+    ),
+    "Saute onions (1). Add carrots (10-12), green chillies (4-5), and garlic (1 tsp)/ginger (1 tsp). Add minced beef (1 lb), then tomato sauce (1 can) and vanilla (1 tsp).",
+  );
+  // Shared or vague words stay unmatched, and stated amounts aren't repeated.
+  assert.equal(
+    direction("Season with pepper. Pour the sauce over green onions. Add 6 small diced onions.", items, "original"),
+    "Season with pepper. Pour the sauce over green onions. Add 6 small diced onions.",
+  );
+});

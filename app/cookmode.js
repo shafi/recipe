@@ -276,16 +276,20 @@ ${state.step >= last ? `<button type="button" class="primary eat" data-cook="eat
     }
   });
   view.addEventListener("cancel", (e) => {
+    // Cancelling the photo picker fires a bubbling cancel event from the file input.
+    if (e.target !== view) return;
     // Escape minimizes instead of closing, so nothing is lost.
     e.preventDefault();
     minimize();
   });
 
+  // Back to the recipe being cooked, which offers Resume cooking.
   function minimize() {
     view.close();
     lock?.release();
     lock = null;
     updateBanner();
+    if (recipe()) show(recipe());
   }
   function discard() {
     state = null;
@@ -407,5 +411,6 @@ ${state.photos.length ? `<p>Photos to attach</p><div class="row">${state.photos.
     if (state && !state.finished) ticker ??= setInterval(tick, 1000);
     updateBanner();
   }
-  return { start, resume, logged };
+  const active = (id) => Boolean(state && state.recipeId === id);
+  return { start, resume, logged, active };
 })();
