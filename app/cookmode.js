@@ -94,17 +94,21 @@ const CookMode = (() => {
     const now = Date.now();
     const elapsed = view.querySelector("#cookElapsed");
     if (elapsed) elapsed.textContent = hms((state.finished || now) - state.started);
-    let rang = false;
+    const rang = [];
     for (const t of state.timers) {
       const left = t.end - now;
-      if (left <= 0 && !t.rang) rang = t.rang = true;
+      if (left <= 0 && !t.rang) {
+        t.rang = true;
+        rang.push(t);
+      }
       const chip = view.querySelector(`[data-timer="${t.id}"] span`);
       if (chip) chip.textContent = left > 0 ? hms(left) : "Done!";
       view.querySelector(`[data-timer="${t.id}"]`)?.classList.toggle("rung", left <= 0);
     }
-    if (rang) {
+    if (rang.length) {
       store();
       chime();
+      for (const t of rang) notify(t);
     }
     updateBanner();
   }
@@ -199,7 +203,38 @@ ${state.step >= last ? `<button type="button" class="primary eat" data-cook="eat
     tick();
   }
 
+  // Notifications go through the service worker, which Android Chrome requires.
+  const worker = navigator.serviceWorker
+    ?.register("/sw.js")
+    .then(() => navigator.serviceWorker.ready)
+    .catch(() => null);
+  navigator.serviceWorker?.addEventListener("message", (e) => {
+    if (e.data?.cook === "open" && state) state.finished ? review() : open();
+  });
+  async function notify(t) {
+    // Only when you might not see the screen: tab hidden or Cook mode minimized.
+    if (document.visibilityState === "visible" && view.open) return;
+    if (window.Notification?.permission !== "granted") return;
+    const title = "⏰ Timer done";
+    const options = {
+      body: `${recipe()?.title || "Cook mode"} · ${t.label}`,
+      tag: t.id,
+      requireInteraction: true,
+      vibrate: [300, 150, 300],
+    };
+    try {
+      const registration = await worker;
+      if (registration) return await registration.showNotification(title, options);
+      new Notification(title, options);
+    } catch {}
+  }
+  function askToNotify() {
+    if (window.Notification?.permission === "default")
+      Notification.requestPermission().catch(() => {});
+  }
+
   function addTimer(seconds, label) {
+    askToNotify();
     try {
       audio ??= new AudioContext();
     } catch {}
@@ -410,6 +445,11 @@ ${state.photos.length ? `<p>Photos to attach</p><div class="row">${state.photos.
     store();
     if (state && !state.finished) ticker ??= setInterval(tick, 1000);
     updateBanner();
+    // Opened from a timer notification with no Saffron tab left.
+    if (state && new URLSearchParams(location.search).has("cook")) {
+      history.replaceState(null, "", "/");
+      state.finished ? review() : open();
+    }
   }
   const active = (id) => Boolean(state && state.recipeId === id);
   return { start, resume, logged, active };

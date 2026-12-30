@@ -369,12 +369,14 @@ class App(BaseHTTPRequestHandler):
                 "/social.js",
                 "/cooking.js",
                 "/cookmode.js",
+                "/sw.js",
                 "/style.css",
             ):
                 file, mime = {
                     "/": ("index.html", "text/html"),
                     "/cooking.js": ("cooking.js", "text/javascript"),
                     "/cookmode.js": ("cookmode.js", "text/javascript"),
+                    "/sw.js": ("sw.js", "text/javascript"),
                     "/social.js": ("social.js", "text/javascript"),
                     "/app.js": ("app.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css"),
