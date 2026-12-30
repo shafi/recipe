@@ -146,3 +146,61 @@ test("instructions match loosely written ingredient names", () => {
     "Season with pepper. Pour the sauce over green onions. Add 6 small diced onions.",
   );
 });
+
+test("legacy cooking groups exclude headings and separators from shopping and scaling", () => {
+  const { sections, sectionText } = require("../app/cooking");
+  const parts = sections({
+    ingredients:
+      "CHICKEN MARINADE\n1 tbsp oil\n----\nSALAD\n1 cucumber\nSAUCE\n2 tbsp oil",
+    steps: "Mix {{3}}.",
+  });
+  assert.deepEqual(
+    parts.map((p) => p.name),
+    ["CHICKEN MARINADE", "SALAD", "SAUCE", "Method"],
+  );
+  const items = adapt(
+    parts.flatMap((p) => p.ingredients),
+    2,
+    "original",
+    false,
+  );
+  assert.equal(items.length, 3);
+  assert.equal(
+    direction(parts[3].steps[0], items, "original", items),
+    "Mix 4 tbsp oil.",
+  );
+  assert.deepEqual(
+    sections({
+      ingredients: sectionText(parts, "ingredients"),
+      steps: sectionText(parts, "steps"),
+    }),
+    parts,
+  );
+});
+test("unnamed dividers and pasted section headings keep shared directions last", () => {
+  const { sections } = require("../app/cooking");
+  const parts = sections({
+    ingredients:
+      "1 egg\n---------\n1 onion\n--------- Dressing:\n1 tsp oil\n**Sauce:**\n1 lime\nFor the marinade\n1 lemon",
+    steps: "Stir.",
+  });
+  assert.deepEqual(
+    parts.map((p) => p.name),
+    ["", "Section 2", "Dressing", "Sauce", "For the marinade", "Method"],
+  );
+  assert.deepEqual(parts.at(-1).steps, ["Stir."]);
+  assert.deepEqual(
+    sections({ ingredients: "SALT\nRICE\nOIL\n1 egg" })[0].ingredients,
+    ["SALT", "RICE", "OIL", "1 egg"],
+  );
+  assert.deepEqual(
+    sections({ ingredients: "## Main\nSAUCE\n1 egg" })[0].ingredients,
+    ["SAUCE", "1 egg"],
+  );
+});
+test("uppercase ingredient names stay in their group", () => {
+  const { sections } = require("../app/cooking");
+  const items = ["SOY SAUCE", "GARAM MASALA", "CHICKEN BROTH", "1 egg"];
+  const parts = sections({ ingredients: ["MARINADE", ...items].join("\n") });
+  assert.deepEqual(parts[0].ingredients, items);
+});

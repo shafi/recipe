@@ -320,13 +320,76 @@ const Cooking = (() => {
     if (h >= 16 && h < 22) return "dinner";
     return "snack/dessert";
   }
+  // Old exports used typographic dividers instead of structured sections.
+  // Normalize them for display only. Explicit section names take precedence.
+  function ingredientLines(text) {
+    const lines = text
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const explicit = lines.some((s) => /^##\s+/.test(s));
+    // A short list of standalone labels avoids turning ingredients such as
+    // SOY SAUCE, GARAM MASALA or CHICKEN BROTH into section names.
+    const component = /^(?:MARINADE|MARINATION|RUB|MASALA|SAUCE|SALAD|CRUST|DOUGH|BATTER|BROTH|FILLING|TOPPING|GLAZE|ICING|FROSTING|DRESSING|GARNISH|SALSA|SLAW|CAKE|MEATBALLS|FOR FRYING|FOR BRUSHING|(?:DRY|WET|YEAST) MIX|[A-Z '&-]+ (?:MARINADE|MARINATION|RUB|DOUGH|BATTER|FILLING|LAYER|GLAZE|SLAW|FRENCH TOAST))$/;
+    const hasComponent = lines.some((s) => component.test(s));
+    const result = [];
+    let divider = false,
+      groups = 0;
+    for (const [index, line] of lines.entries()) {
+      if (/^[-=–—]{3,}$/.test(line)) {
+        divider = true;
+        continue;
+      }
+      if (/^##\s+/.test(line)) {
+        result.push(line);
+        groups++;
+        divider = false;
+        continue;
+      }
+      const marked = line.match(/^(?:#{1,6}\s+|[-=–—]{3,}\s*)(.+)$/)
+        || line.match(/^(?:\*\*|__)([a-zA-Z][^*]{0,63}?)(?:\*\*|__):?$/);
+      const colon = line.match(/^([^:]{1,64}):$/);
+      let name = marked?.[1] || colon?.[1];
+      if (!name && !explicit && index + 1 < lines.length && line.length <= 64) {
+        if (
+          component.test(line) ||
+          (hasComponent && /^(RICE|OTHER|[A-Z '&-]+ SAUCE)$/.test(line) &&
+            !/^(SOY|FISH|HOT|TOMATO|OYSTER|WORCESTERSHIRE|CHILI|BBQ) SAUCE$/.test(line)) ||
+          /^for the [a-z][a-z '&-]*$/i.test(line)
+        )
+          name = line;
+      }
+      if (name) {
+        result.push("## " + name.replace(/:$/, "").trim());
+        groups++;
+      } else {
+        if (divider && result.length && !result.at(-1).startsWith("## ")) {
+          groups++;
+          result.push(
+            "## Section " + (groups + (result[0].startsWith("## ") ? 0 : 1)),
+          );
+        }
+        result.push(line);
+      }
+      divider = false;
+    }
+    return result;
+  }
+
   // Keep sections in the two existing text fields for search, imports, MCP and backups.
   function sections(recipe) {
     const parts = [];
     for (const field of ["ingredients", "steps"]) {
       const used = new Set();
       let part;
-      for (const raw of String(recipe[field] || "").split("\n")) {
+      const text = String(recipe[field] || "");
+      const lines =
+        field === "ingredients" ? ingredientLines(text) : text.split("\n");
+      const sharedMethod =
+        field === "steps" &&
+        parts.length > 1 &&
+        !lines.some((s) => /^##\s+|^[^:]{1,64}:$/.test(s.trim()));
+      for (const raw of lines) {
         const line = raw.trim();
         if (!line) continue;
         const heading =
@@ -334,7 +397,10 @@ const Cooking = (() => {
         if (heading || !part) {
           const name = heading
             ? heading[1].trim()
-            : field === "steps" && parts.length && !parts.some((p) => !p.name)
+            : sharedMethod ||
+                (field === "steps" &&
+                  parts.length &&
+                  !parts.some((p) => !p.name))
               ? "Method"
               : "";
           part = parts.find(

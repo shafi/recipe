@@ -533,7 +533,7 @@ function edit(r = {}) {
       Cooking.sections(r).map(partEditor).join("") +
       "</div>" +
       btn("add-part", "＋ Add section") +
-      '<p class="meta">Group ingredients and steps for each part of the dish. Use {{1}} for the first ingredient in the recipe, {{2}} for the second, and so on. Check these numbers after moving sections.</p>' +
+      '<p class="meta">Use Add section for each part, such as Marinade or Sauce. When pasting ingredients, put each heading on its own line ending in a colon. Use {{1}} for the first ingredient in the recipe, {{2}} for the second, and so on. Check these numbers after moving sections.</p>' +
       field("notes", "Notes", r.notes, "area") +
       field("source", "Source", r.source) +
       '<label>Photo<input type="file" accept="image/*" name="photo"></label>',
