@@ -78,3 +78,71 @@ test("named sections preserve separate ingredients, steps and global references"
   );
   assert.equal(sections({ ingredients: "1 egg", steps: "Mix" })[0].name, "");
 });
+test("cook mode finds timers in step text", () => {
+  const { timers } = require("../app/cooking");
+  assert.deepEqual(timers("Simmer for 10-12 minutes, stirring."), [
+    { seconds: 600, label: "10–12 min" },
+  ]);
+  assert.deepEqual(timers("Bake 1 hour 15 minutes."), [
+    { seconds: 4500, label: "1 hr 15 min" },
+  ]);
+  assert.deepEqual(
+    timers("Rest 30 seconds, then cook 1 1/2 hours.").map((t) => t.seconds),
+    [30, 5400],
+  );
+  assert.deepEqual(timers("Boil ½ hour")[0].seconds, 1800);
+  assert.deepEqual(timers("Cook about a minute")[0].seconds, 60);
+  assert.deepEqual(timers("Cook 5 minutes. Stir, then 5 minutes more.").length, 1);
+  assert.deepEqual(timers("Add 2 cups stock and 350°F oven"), []);
+  assert.deepEqual(timers("Marinate 48 hours"), []);
+});
+test("cook mode lists the ingredients a step uses", () => {
+  const { adapt, uses } = require("../app/cooking");
+  const items = adapt(["1 lb chicken", "1 tsp paprika", "2 cups stock", "1 onion"], 1, "original", true);
+  assert.deepEqual(uses("Rub chicken with paprika.", items), [0, 1]);
+  assert.deepEqual(uses("Pour in {{3}}.", items), [2]);
+  assert.deepEqual(uses("Rest.", items), []);
+  // A section's items map back to their place in the whole recipe.
+  assert.deepEqual(uses("Dice the onion.", items.slice(3), items, 3), [3]);
+});
+test("cook mode guesses the meal from the start time", () => {
+  const { meal } = require("../app/cooking");
+  const at = (h) => meal(new Date(2026, 0, 1, h, 30));
+  assert.deepEqual([at(7), at(12), at(18), at(23), at(2)], [
+    "breakfast",
+    "lunch",
+    "dinner",
+    "snack/dessert",
+    "snack/dessert",
+  ]);
+});
+test("instructions match loosely written ingredient names", () => {
+  const lines = [
+    "1 lb gound beef",
+    "1 med size  onion chopped",
+    "10-12 mini carrots chopped",
+    "1 tsp minced garlic",
+    "1 tsp minced ginger",
+    "4-5 small green chilis chopped finely",
+    "1  can  tomato sauce",
+    "1 tsp vanilla extract",
+    "0.5 teaspoons onion powder",
+    "0.5 tablespoons soy sauce",
+    "1 tsp cayenne pepper",
+    "1 tsp black pepper",
+  ];
+  const items = adapt(lines, 1, "original", true);
+  assert.equal(
+    direction(
+      "Saute onions. Add carrots, green chillies, and garlic/ginger. Add minced beef, then tomato sauce and vanilla.",
+      items,
+      "original",
+    ),
+    "Saute onions (1). Add carrots (10-12), green chillies (4-5), and garlic (1 tsp)/ginger (1 tsp). Add minced beef (1 lb), then tomato sauce (1 can) and vanilla (1 tsp).",
+  );
+  // Shared or vague words stay unmatched, and stated amounts aren't repeated.
+  assert.equal(
+    direction("Season with pepper. Pour the sauce over green onions. Add 6 small diced onions.", items, "original"),
+    "Season with pepper. Pour the sauce over green onions. Add 6 small diced onions.",
+  );
+});

@@ -122,51 +122,203 @@ const Cooking = (() => {
     });
   }
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  function direction(step, items, system, allItems = items) {
+  // Words that describe size, prep or packaging rather than the ingredient itself.
+  const filler = new Set(
+    "small sm med medium large lg mini baby big size sized chopped finely roughly coarsely minced diced sliced crushed grated ground fresh freshly dried boiled squeezed peeled cubed shredded softened melted whole boneless skinless raw cooked frozen thawed can cans jar jars package packages pkg bunch bunches clove cloves sprig sprigs head heads stalk stalks piece pieces slice slices of about plus optional and".split(
+      " ",
+    ),
+  );
+  // Counted units worth keeping in the amount, as in "garlic (3 cloves)".
+  const counted =
+    /^(cans?|jars?|cloves?|bunch(?:es)?|packages?|pkgs?|sprigs?|heads?|stalks?|pieces?|slices?)\b/i;
+  // Forms that are still the same ingredient, so "vanilla extract" also answers to "vanilla".
+  // Powders, pastes, sauces, oils and stocks are different products and stay whole.
+  const generic = new Set("extract flake flakes seed seeds".split(" "));
+  const varieties = new Set(
+    "green red yellow white black brown purple spring sweet hot bell baby wild".split(" "),
+  );
+  // Too vague to stand for one ingredient: "the sauce" isn't the soy sauce.
+  const vague = new Set(
+    "powder paste sauce oil stock juice broth water mix seasoning milk".split(" "),
+  );
+  // One spelling for plurals and doubled letters: chilli, chilies and chilis all become "chil".
+  const stem = (w) =>
+    w
+      .toLowerCase()
+      .replace(/[^a-z]/g, "")
+      .replace(/(.)\1+/g, "$1")
+      .replace(/(?:ies|s)$/, "")
+      .replace(/e$/, "")
+      .replace(/[yi]$/, "");
+  const loose = (word) =>
+    stem(word)
+      .split("")
+      .map((c) => escape(c) + "+")
+      .join("") + "(?:i?es|e?s|[eyi]s?)?";
+  // Lines like "10-12 mini carrots" don't parse or scale, but their names still match.
+  function item(v) {
+    if (v.p) return { name: v.p.name, text: v.text, unit: v.unit };
+    const m = v.line.trim().match(/^(\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?)\s+(.+)$/);
+    return m && { name: m[2], text: m[1].replace(/\s+/g, ""), range: true };
+  }
+  function names(p) {
+    const words = p.name
+      .split(",")[0]
+      .split(/\s+or\s+/i)[0]
+      .replace(/\([^)]*\)/g, " ")
+      .toLowerCase()
+      .split(/[^a-z]+/)
+      .filter((w) => w.length > 1 && !filler.has(w));
+    if (!words.length) return [];
+    const keys = [words];
+    const last = words[words.length - 1];
+    if (words.length > 1 && generic.has(last)) keys.push(words.slice(0, -1));
+    else if (words.length > 1 && !vague.has(last)) keys.push([last]);
+    return keys;
+  }
+  function matcher(items) {
     // Match only unambiguous ingredient names. Explicit references use one-based line numbers.
-    const names = new Map();
+    const found = new Map();
     items.forEach((v, i) => {
-      if (!v.p) return;
-      const key = v.p.name
-        .split(",")[0]
-        .replace(/^of /i, "")
-        .toLowerCase()
-        .trim();
-      if (key.length > 1) names.set(key, names.has(key) ? -1 : i);
+      const p = item(v);
+      if (!p) return;
+      for (const words of names(p)) {
+        const id = stem(words.join(""));
+        if (id.length < 2) continue;
+        const prior = found.get(id);
+        if (prior && prior.index !== i) prior.index = -1;
+        else if (!prior) found.set(id, { index: i, words });
+      }
     });
-    const keys = [...names.keys()]
-      .filter((k) => names.get(k) >= 0)
+    const keys = [...found.values()]
+      .filter((k) => k.index >= 0)
+      .map((k) => k.words.map(loose).join("[\\s-]*"))
       .sort((a, b) => b.length - a.length);
     const expr = new RegExp(
       "\\{\\{(\\d+)\\}\\}" +
         (keys.length
-          ? "|(?<![\\w/])(?:(" +
+          ? "|(?<!\\w)(?:(" +
             number +
             ")\\s*(" +
             unitNames +
             ")?\\.?\\s+(?:of )?)?(" +
-            keys.map(escape).join("|") +
-            ")(?!\\w)"
+            keys.join("|") +
+            ")(?![a-z])"
           : ""),
       "gi",
     );
+    const lookup = (name) => {
+      const k = found.get(stem(name));
+      return k && k.index >= 0 ? k.index : undefined;
+    };
+    return { lookup, expr };
+  }
+  function direction(step, items, system, allItems = items) {
+    const { lookup, expr } = matcher(items);
     return step.replace(expr, (all, id, n, u, name, offset) => {
       if (id) return allItems[Number(id) - 1]?.line || all;
-      const v = items[names.get(name.toLowerCase())];
+      const v = items[lookup(name)];
+      if (!v) return all;
+      const p = item(v);
       if (n) {
+        if (p.range) return all;
         const part = parse(n + (u ? " " + u : ""));
         if (!part || part.unit?.dimension !== v.p.unit?.dimension) return all;
         return measure(part, v.factor, system).text + " " + name;
       }
-      const before = step.slice(0, offset);
+      // "green onions" isn't the recipe's plain onion.
+      const previous = step.slice(0, offset).match(/([a-z]+)\s+$/i)?.[1].toLowerCase();
+      if (varieties.has(previous) && !p.name.toLowerCase().includes(previous))
+        return all;
+      // Look past descriptions, so "6 small diced tomatoes" counts as already measured.
+      const before = step
+        .slice(0, offset)
+        .replace(/(?:\b[a-z]+\s+)+$/i, (words) =>
+          words
+            .trim()
+            .split(/\s+/)
+            .every((w) => filler.has(w.toLowerCase()) && w.toLowerCase() !== "of")
+            ? ""
+            : words,
+        );
       if (
         /(?:\d|[¼½¾]|remaining|reserved|half|rest of|some|more|of|divided|additional|pinch|handful|cups?|tsp|tbsp|tablespoons?|teaspoons?)\s+(?:the\s+)?$/i.test(
           before,
         )
       )
         return all;
-      return name + " (" + v.text + ")";
+      const count = !p.unit && p.name.match(counted)?.[1];
+      return name + " (" + p.text + (count ? " " + count : "") + ")";
     });
+  }
+  // Indexes into allItems of the ingredients a step mentions. items start at offset in allItems.
+  function uses(step, items, allItems = items, offset = 0) {
+    const { lookup, expr } = matcher(items);
+    const found = new Set();
+    for (const m of step.matchAll(expr)) {
+      if (m[1]) {
+        if (allItems[Number(m[1]) - 1]) found.add(Number(m[1]) - 1);
+      } else if (lookup(m[4]) !== undefined) {
+        const p = item(items[lookup(m[4])]);
+        const previous = step.slice(0, m.index).match(/([a-z]+)\s+$/i)?.[1].toLowerCase();
+        if (varieties.has(previous) && !p.name.toLowerCase().includes(previous)) continue;
+        found.add(offset + lookup(m[4]));
+      }
+    }
+    return [...found].sort((a, b) => a - b);
+  }
+  const amount = (v) => {
+    v = v.trim().toLowerCase();
+    if (/^(a|an|one)$/.test(v)) return 1;
+    const frac = { "½": 0.5, "¼": 0.25, "¾": 0.75 };
+    let total = 0;
+    for (const part of v.replace(/([\d])([½¼¾])/, "$1 $2").split(/\s+/))
+      total += frac[part] ?? (part.includes("/") ? fraction(part) : Number(part));
+    return total;
+  };
+  const fraction = (f) => {
+    const [n, d] = f.split("/").map(Number);
+    return d ? n / d : NaN;
+  };
+  function clock(seconds) {
+    const h = Math.floor(seconds / 3600),
+      m = Math.floor((seconds % 3600) / 60),
+      sec = seconds % 60;
+    return [h && h + " hr", m && m + " min", sec && sec + " sec"]
+      .filter(Boolean)
+      .join(" ");
+  }
+  // Durations a step mentions, such as "simmer 10-12 minutes" or "1 hour 15 minutes".
+  function timers(step) {
+    const qty = "(\\d+(?:\\.\\d+)?(?:\\s+\\d+\\/\\d+)?|\\d+\\/\\d+|\\d*[½¼¾]|an?|one)";
+    const unit = { h: 3600, m: 60, s: 1 };
+    const unitRe = "(hours?|hrs?|minutes?|mins?|seconds?|secs?)";
+    const expr = new RegExp(
+      "(?<![\\w/])" + qty + "(?:\\s*(?:-|–|to)\\s*" + qty + ")?\\s*" + unitRe +
+        "(?:,?\\s*(?:and\\s+)?(\\d+)\\s*(minutes?|mins?))?(?!\\w)",
+      "gi",
+    );
+    const found = [];
+    for (const m of step.matchAll(expr)) {
+      const base = unit[m[3][0].toLowerCase()];
+      let seconds = Math.round(amount(m[1]) * base);
+      if (m[4]) seconds += Number(m[4]) * 60;
+      if (!(seconds > 0) || seconds > 86400) continue;
+      const label = m[2] && !m[4]
+        ? m[1].trim() + "–" + m[2].trim() + " " + clock(base).replace(/^1 /, "")
+        : clock(seconds);
+      if (!found.some((t) => t.seconds === seconds))
+        found.push({ seconds, label });
+    }
+    return found;
+  }
+  // A starting guess for the log's meal from the local time cooking began.
+  function meal(when) {
+    const h = when.getHours();
+    if (h >= 4 && h < 11) return "breakfast";
+    if (h >= 11 && h < 16) return "lunch";
+    if (h >= 16 && h < 22) return "dinner";
+    return "snack/dessert";
   }
   // Keep sections in the two existing text fields for search, imports, MCP and backups.
   function sections(recipe) {
@@ -209,6 +361,18 @@ const Cooking = (() => {
       .filter(Boolean)
       .join("\n");
   }
-  return { parse, adapt, ratioFor, direction, format, sections, sectionText };
+  return {
+    parse,
+    adapt,
+    ratioFor,
+    direction,
+    uses,
+    timers,
+    clock,
+    meal,
+    format,
+    sections,
+    sectionText,
+  };
 })();
 if (typeof module !== "undefined") module.exports = Cooking;

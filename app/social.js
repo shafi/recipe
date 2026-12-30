@@ -246,6 +246,7 @@ ${log ? `<fieldset><legend>Time spent cooking</legend>${timeFields(log.cookMinut
           const { score, ...rest } = data;
           return startLog(recipe, rest, saved);
         }
+        if (!log) CookMode.logged(data.requestId);
         dialog.close();
         tab = "social";
         mode = "Feed";
@@ -703,5 +704,5 @@ ${bars("Your recipes others cook most", s.popularAdded, (i) => i.label, "recipe"
       b.disabled = false;
     }
   });
-  return { load, openLog, stats };
+  return { load, openLog, stats, startLog };
 })();

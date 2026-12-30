@@ -363,10 +363,20 @@ class App(BaseHTTPRequestHandler):
                     else:
                         es("_update/" + ident + "?refresh=true", dict(doc=data))
                     return self.send(ident)
-            elif p in ("/", "/app.js", "/social.js", "/cooking.js", "/style.css"):
+            elif p in (
+                "/",
+                "/app.js",
+                "/social.js",
+                "/cooking.js",
+                "/cookmode.js",
+                "/sw.js",
+                "/style.css",
+            ):
                 file, mime = {
                     "/": ("index.html", "text/html"),
                     "/cooking.js": ("cooking.js", "text/javascript"),
+                    "/cookmode.js": ("cookmode.js", "text/javascript"),
+                    "/sw.js": ("sw.js", "text/javascript"),
                     "/social.js": ("social.js", "text/javascript"),
                     "/app.js": ("app.js", "text/javascript"),
                     "/style.css": ("style.css", "text/css"),
@@ -383,6 +393,11 @@ class App(BaseHTTPRequestHandler):
                 )
             elif re.fullmatch("/log-photo/[0-9a-f]{64}/[0-9a-f]{64}/[0-5]", p):
                 photo = social.photo(*p.split("/")[2:4], int(p[-1]))
+                if photo is None:
+                    return self.send(False, 404)
+                return self.send(photo, mime="image/jpeg")
+            elif re.fullmatch("/cook-photo/photo-[0-9a-f]{64}", p):
+                photo = social.cooks.photo(user, p[12:])
                 if photo is None:
                     return self.send(False, 404)
                 return self.send(photo, mime="image/jpeg")
